@@ -289,6 +289,13 @@ ptl_boxes_first = lambda do |env, first|
                  .reject(&:box).uniq { |m| m.config.vm.box }
   fetch = Vagrant::Action::Builder.new.tap { |b| b.use Vagrant::Action::Builtin::HandleBox }
   missing.each { |m| m.action_raw(:ptl_box, fetch) }
+rescue Vagrant::Errors::VagrantError
+  raise   # una descarga que falla: se para aquí, antes de crear ninguna VM
+rescue StandardError => e
+  # Cualquier otro error es de este adelanto, no del lab (p. ej. un Vagrant que cambie
+  # por dentro): se avisa y se sigue como siempre, cada caja al crear su VM.
+  first.ui.warn("The VM images could not be fetched first (#{e.class}: #{e.message}). " \
+                "The build goes on: each image is fetched when its VM is created.")
 end
 
 # La Kali la pone EL JUGADOR y la conecta a la red interna (en VMware, LAN segment)

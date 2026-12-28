@@ -85,6 +85,9 @@ Vagrant fetches a VM's image right before it creates that VM. Downloading and un
 10 GB keeps a slow disk busy enough to break the VMs that are already running, so when
 the whole lab is brought up (`vagrant up` with no VM named) a trigger on the first VM
 fetches the images of all of them first. `vagrant up web01` fetches only what it needs.
+A download that fails stops the build there, before any VM exists. If the step itself
+breaks for any other reason, it says so and the build goes on the old way, each image
+when its VM is created.
 Test: `bash tools/tests/test-boxes-first.sh` (real Vagrant, no VM is created).
 
 ---

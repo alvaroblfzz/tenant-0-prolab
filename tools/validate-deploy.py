@@ -358,6 +358,8 @@ try:
           and "Vagrant::Action::Builtin::HandleBox" in vf)
     check("... but only when the whole lab is brought up, not a VM asked for by name",
           "boxes_first = (ARGV & names).empty? &&" in vf)
+    check("... and if that step itself breaks, the lab is built as before (a failed download still stops it)",
+          bool(re.search(r"rescue Vagrant::Errors::VagrantError\n\s+raise\b.*\nrescue StandardError => e\n", vf)))
     for wrapper in ("lab.sh", "lab.ps1"):
         text = open(os.path.join(ROOT, wrapper), newline="").read()
         check(f"{wrapper}: a VM that dropped its SSH session gets another try",

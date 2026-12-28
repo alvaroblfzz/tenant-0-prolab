@@ -42,9 +42,10 @@ fails=0
 ok()  { echo "  ok   $1"; }
 bad() { echo "  FAIL $1"; fails=$((fails+1)); }
 # up <home> [machine...]: `vagrant up` until VirtualBox is asked to create the first VM.
+LAB="$T/lab"
 up() {
   local home=$1; shift; : > "$T/calls"
-  (cd "$T/lab" && rm -rf .vagrant && env -u PTL_PROVIDER -u PROFILE -u PTL_BOX_LATEST PATH="$T/bin:$PATH" \
+  (cd "$LAB" && rm -rf .vagrant && env -u PTL_PROVIDER -u PROFILE -u PTL_BOX_LATEST PATH="$T/bin:$PATH" \
      VAGRANT_HOME="$T/$home" PTL_CALLS="$T/calls" PTL_LINUX_BOX=gusztavvargadr PTL_HYPERV=0 \
      VAGRANT_CHECKPOINT_DISABLE=1 "$VAGRANT" up "$@" > "$T/out" 2>&1)
 }
@@ -69,6 +70,24 @@ up home2 web01
 [[ "$(first_vm)" == "1 images | import "* ]] && ! grep -q "Running trigger" "$T/out" \
   && ok "one VM asked for by name: only its image" \
   || bad "one VM asked for by name: when it was created there were: $(first_vm)"
+
+# The step itself breaks (here: a Vagrant without the piece it uses). The lab is built the
+# way it was before, each image when its VM is created, and the screen says why.
+mkdir -p "$T/lab2/tools" "$T/lab2/ansible/deploy/inventory"; cp "$T/lab/tools/"* "$T/lab2/tools/"
+sed 's/Vagrant::Action::Builtin::HandleBox }/Vagrant::Action::Builtin::NoSuchStep }/' "$T/lab/Vagrantfile" > "$T/lab2/Vagrantfile"
+cmp -s "$T/lab/Vagrantfile" "$T/lab2/Vagrantfile" && bad "the test could not break the step (the Vagrantfile changed)"
+LAB="$T/lab2"; up home3; LAB="$T/lab"
+[[ "$(first_vm)" == "1 images | import "* ]] && grep -q "could not be fetched first (NameError" "$T/out" \
+  && ok "the step itself breaks: the lab is built as before, and the screen says why" \
+  || { bad "the step itself breaks: $(first_vm)"; sed 's/^/       /' "$T/out" | tail -15; }
+
+# An image that cannot be downloaded: the build stops there, before any VM exists.
+sed -i "s#file://$T/registry/label-only.box#file://$T/registry/not-there.box#" "$T/registry/windows-10"
+up home4
+[[ "$(first_vm)" == "no VM was asked for" ]] && ! grep -q "could not be fetched first" "$T/out" \
+  && [[ -d "$T/home4/boxes/gusztavvargadr-VAGRANTSLASH-windows-server" ]] \
+  && ok "an image that cannot be downloaded: it stops before any VM is created" \
+  || { bad "an image that cannot be downloaded: $(first_vm)"; sed 's/^/       /' "$T/out" | tail -15; }
 
 (( fails )) && { echo "$fails checks FAILED"; exit 1; }
 echo "boxes first: all checks passed"

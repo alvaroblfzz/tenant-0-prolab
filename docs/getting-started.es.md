@@ -131,8 +131,9 @@ PowerShell tenga los scripts bloqueados, que es lo normal en un PC nuevo.)
 VirtualBox es la opción por defecto y la más probada. Si ya usas VMware Workstation, el
 lab también puede ir ahí, en **Windows y Linux**. Mismas máquinas, mismos objetivos.
 
-> Esta opción todavía no ha pasado un despliegue completo en vivo. Si algo falla, abre un
-> issue con el log de `logs/`.
+> El lab lite se ha montado desde cero en VMware (Windows 11, Workstation 26): todas las
+> máquinas, la configuración entera y `verify`. Sigue siendo el camino menos andado: si
+> algo falla, abre un issue con el log de `logs/`.
 
 1. Instala **VMware Workstation Pro**, cualquier versión desde la 17.5 (gratis, en la web
    de Broadcom, que pide una cuenta).
@@ -560,7 +561,9 @@ Microsoft, válidas para formación y pruebas. Caducan pasado un tiempo; `destro
 **¿Cuánto disco ocupa?** Medido en una ejecución real: ~22 GB de cajas
 descargadas, ~33 GB de imágenes base que VirtualBox crea a partir de ellas (una
 vez; cada VM es un clon ligero de ellas), ~25 GB de VMs ya configuradas y unos pocos GB
-por snapshot. Si el disco se llena, VirtualBox **pausa** las VMs (no
+por snapshot. En VMware, también medido: ~35 GB de imágenes y ~42 GB de VMs mientras
+están encendidas (17 GB son los ficheros donde VMware guarda la memoria de cada VM, y
+desaparecen al apagar el lab). Si el disco se llena, VirtualBox **pausa** las VMs (no
 se pierde nada): libera espacio y pueden seguir. `destroy` lo devuelve todo menos
 las cajas.
 

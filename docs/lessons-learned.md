@@ -109,7 +109,8 @@ on slow hosts (VirtualBox nested under Hyper-V):
   keeps it off: Tools may report the lab address, which the host cannot reach.
   `tools/ptl-vmware-lease.rb` now answers when the utility does not, with the newest
   valid lease of that card in the same file, and CI checks it on Windows against the
-  real utility.
+  real utility. On the first complete build it answered for three of the five VMs: the
+  two Linux ones and the Windows 10 one.
 - **Vagrant marks a VM as provisioned before its first configuration ends.** After a
   configuration that failed half way, `vagrant up` says `Machine already provisioned`
   and does nothing, so repeating `lab up` did not carry on: it could even announce a

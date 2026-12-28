@@ -132,8 +132,9 @@ VirtualBox is the default and the option tested the most. If you already use VMw
 Workstation, the lab can run on it too, on **Windows and Linux**. Same machines, same
 objectives.
 
-> This option has not been through a complete live build yet. If something fails, please
-> open an issue with the log from `logs/`.
+> The lite lab has been built from scratch on VMware (Windows 11, Workstation 26): every
+> machine, the whole configuration and `verify`. It is still the less travelled road: if
+> something fails, please open an issue with the log from `logs/`.
 
 1. Install **VMware Workstation Pro**, any version from 17.5 on (free, from Broadcom's
    site, which asks for an account).
@@ -557,6 +558,8 @@ you fresh ones.
 **How much disk does it use?** Measured on a real run: ~22 GB of downloaded boxes,
 ~33 GB of base images VirtualBox makes from them (once; every VM is a thin clone of
 them), ~25 GB of VMs after the configuration, plus a few GB per snapshot.
+On VMware, also measured: ~35 GB of images and ~42 GB of VMs while they run (17 GB of
+that are the files where VMware keeps each VM's memory, and they go when the lab stops).
 If the disk fills up, VirtualBox **pauses** the VMs (nothing is lost): free some
 space and they can carry on. `destroy` gives back everything except the boxes.
 

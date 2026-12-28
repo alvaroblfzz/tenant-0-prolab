@@ -148,6 +148,8 @@ en cuenta:
 - **Puedes actualizar VMware sin miedo.** Si al hacerlo Vagrant deja de verlo, `up` y
   `start` lo detectan y lo arreglan (Windows te pide permiso).
 - **No lo enciendas a la vez que el lab de VirtualBox**: no hay RAM para los dos.
+- **Las máquinas del lab no salen en la biblioteca de VMware.** Vagrant las guarda dentro
+  de la carpeta del lab y las enciende en segundo plano, sin ventana. `status` las lista.
 
 ### Todos los comandos
 
@@ -158,7 +160,7 @@ En Windows escribe `.\lab.ps1 <comando>`; en Linux/macOS, `./lab.sh <comando>`.
 | `install` | Todo en un paso: `setup` + `up` + `verify` (es lo que hace `INSTALL.cmd`) |
 | `setup` | Instala VirtualBox y Vagrant (`setup vmware`: el soporte de Vagrant para VMware). Se puede repetir sin problema |
 | `check` | Comprueba que el ordenador está listo. No cambia nada |
-| `up` | Crea y configura el lab. Si falla, te explica por qué y cómo seguir |
+| `up` | Crea y configura el lab. Si falla, te explica por qué; repítelo y continúa: crea las máquinas que faltan y repite la configuración hasta que termine una vez |
 | `verify` | Comprueba capa por capa que todo funciona |
 | `info` | Direcciones, cómo conectar la Kali, credenciales |
 | `kali "<VM>"` | Conecta tu VM de Kali a la red del lab |
@@ -425,6 +427,7 @@ Fallos conocidos y qué hacer:
 | Síntoma | Causa | Arreglo |
 |---|---|---|
 | `E_ACCESSDENIED` al crear una VM | VM rota `<inaccessible>` en VirtualBox | `check` te dice cuál; `setup` ofrece quitarla de la lista (sin borrar ficheros) |
+| `... is not yet ready for SSH`, en VMware | Durante media hora después de que una VM cambie de nombre, la utilidad de Vagrant para VMware no sabe su dirección. El lab la lee entonces por su cuenta, así que esto no debería parar una instalación | Comprueba que tu copia del lab es la última. Si lo es, espera 30 minutos, repite `up` y abre un issue con el log |
 | `Timed out while waiting for the machine to boot` | Ordenador muy lento (el margen por defecto ya es 1800 s con Hyper-V, 1200 s sin él) | Sube el margen: `PTL_BOOT_TIMEOUT=2700` y repite `up` |
 | `UNREACHABLE … No route to host` en una VM Windows, o una VM Windows cuya pantalla no cambia | Con Hyper-V activo una VM Windows puede colgarse por dentro (VirtualBox sigue diciendo *running*) | El watchdog la reinicia solo durante `up`/`provision` (mira `logs\watchdog-*.log`, línea `RESET`); si lo desactivaste, ejecuta `lab watch` en una segunda ventana y luego `lab provision`. Último recurso: VirtualBox > Máquina > Reiniciar |
 | `VT-x is not available` / `AMD-V is disabled` | Virtualización apagada, u otro hipervisor (KVM, VMware) en uso | Actívala en la BIOS / cierra el otro hipervisor |
@@ -479,6 +482,7 @@ Python 3 y, para las de Ansible, Ansible en tu máquina):
 python3 -m venv .venv && . .venv/bin/activate && pip install pyyaml jinja2 -r ansible/requirements.txt
 python3 tools/validate-deploy.py .                 # YAML + plantillas + matriz de flags
 python3 tools/tests/test-collections.py            # cada módulo y opción existe en el Ansible fijado
+ruby tools/tests/test-vmware-lease.rb              # VMware: una VM se sigue encontrando tras cambiar de nombre
 for p in ansible/deploy/site.yml ansible/deploy/deploy.yml \
          ansible/vulns/vulns.yml packer/provision-web01.yml; do
   ansible-playbook --syntax-check "$p" || echo "FAIL $p"

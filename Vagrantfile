@@ -61,6 +61,14 @@ PROVIDER = ptl_provider
 VMWARE   = PROVIDER == "vmware_desktop"
 ENV["VAGRANT_DEFAULT_PROVIDER"] = PROVIDER
 
+# En VMware, Vagrant pregunta a su utilidad por la dirección de cada VM, y la utilidad se
+# queda sin respuesta durante media hora cada vez que una VM cambia de nombre (las Linux,
+# en su primer arranque). tools/ptl-vmware-lease.rb da entonces la respuesta.
+if VMWARE
+  require_relative "tools/ptl-vmware-lease"
+  PtlVmwareLease.install!
+end
+
 # Redes internas en VMware. Los `private_network` de Vagrant crearían aquí redes
 # host-only: el PC (y cualquier VM suya) tendría una pata en cada zona, y su adaptador
 # ocuparía la .1, que es la de GW01. Por eso se usan LAN segments, el equivalente a la
@@ -163,6 +171,8 @@ PARAVIRT     = ENV.fetch("PTL_PARAVIRT", HYPERV ? "none" : "")
 require "fileutils"
 require "securerandom"
 PTL_SECRET_DIR = File.join(__dir__, ".vagrant", "ptl")
+# Lo escribe `lab up|provision` cuando la configuración termina (ver lab.sh / lab.ps1).
+PTL_CONFIGURED = File.join(PTL_SECRET_DIR, "configured")
 PTL_MGMT_FILE  = File.join(PTL_SECRET_DIR, "mgmt-password")
 unless File.exist?(PTL_MGMT_FILE)
   FileUtils.mkdir_p(PTL_SECRET_DIR)
@@ -311,8 +321,9 @@ Vagrant.configure("2") do |config|
           v.vmx["displayname"]          = "#{PREFIX}-#{m[:name].upcase}"
           v.vmx["cpuid.corespersocket"] = cpus.to_s   # la caja puede traer 2: con 1 vCPU no arrancaría
           v.vmx["vhv.enable"]           = "FALSE"     # nada anida VMs; con Hyper-V en el host, impediría arrancar
-          # La IP de gestión se lee del DHCP de la NAT. La que da VMware Tools puede ser la
-          # del lab, y a esa el PC no llega (a propósito).
+          # La IP de gestión se lee del DHCP de la NAT (y, cuando la utilidad de Vagrant no
+          # la da, tools/ptl-vmware-lease.rb). La que da VMware Tools puede ser la del lab,
+          # y a esa el PC no llega (a propósito).
           v.enable_vmrun_ip_lookup = false
           v.ssh_info_public        = true
           # Ningún puerto reenviado, ni los que añaden Vagrant y las cajas: el PC llega a cada
@@ -358,11 +369,11 @@ Vagrant.configure("2") do |config|
         node.winrm.password = File.exist?(ptl_marker.(m[:name])) ? mgmt_pass : "vagrant"
       end
 
-      # Una VM recreada vuelve a traer vagrant/vagrant: borra su marcador.
+      # Una VM recreada vuelve a traer vagrant/vagrant: borra su marcador. Y el lab deja de
+      # estar configurado del todo: el siguiente `lab up` repite la configuración.
       node.trigger.after :destroy do |t|
         t.ruby do |_env, _machine|
-          f = ptl_marker.(m[:name])
-          File.delete(f) if File.exist?(f)
+          [ptl_marker.(m[:name]), PTL_CONFIGURED].each { |f| File.delete(f) if File.exist?(f) }
         end
       end
 

@@ -12,6 +12,7 @@ expect() { if [ "$2" = "$3" ]; then echo "  ok   $1"; else printf '  FAIL %s\n  
 
 mkdir -p "$T/lab/ansible/deploy/inventory" "$T/lab/tools"
 cp "$ROOT/Vagrantfile" "$ROOT/lab.sh" "$T/lab/"
+cp "$ROOT/tools/ptl-vmware-lease.rb" "$T/lab/tools/"
 
 echo "== Vagrantfile =="
 cat > "$T/stub.rb" <<'R'
@@ -55,7 +56,8 @@ out = $cfg.subs["vm"].subs.map do |name, node|
            "ports" => vm.calls.select { |c, a, _| c == "network" && a.first == "forwarded_port" }.map { |_, _, kw| kw },
            "folders" => vm.calls.select { |c, *_| c == "synced_folder" }.map { |_, _, kw| kw } }]
 end.to_h
-puts JSON.dump("provider" => ENV["VAGRANT_DEFAULT_PROVIDER"], "vms" => out)
+puts JSON.dump("provider" => ENV["VAGRANT_DEFAULT_PROVIDER"], "vms" => out,
+               "lease_fallback" => defined?(PtlVmwareLease) ? "loaded" : "not loaded")
 R
 vf() { env -u PTL_PROVIDER -u VAGRANT_DEFAULT_PROVIDER PTL_HYPERV=0 "$@" ruby "$T/stub.rb" "$T/lab"; }
 prov() { vf "$@" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("provider") or "error: "+d["error"].split(".")[0])'; }
@@ -63,6 +65,11 @@ prov() { vf "$@" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.
 expect "VirtualBox is the default" virtualbox "$(prov)"
 expect "PTL_PROVIDER=vmware selects VMware" vmware_desktop "$(prov PTL_PROVIDER=vmware)"
 expect "an unknown hypervisor is refused" "error: PTL_PROVIDER=qemu is not valid: use virtualbox or vmware" "$(prov PTL_PROVIDER=qemu)"
+
+# On VMware, Vagrant loses a VM whose name has just changed (tools/ptl-vmware-lease.rb).
+fallback() { vf "$@" | python3 -c 'import json, sys; print(json.load(sys.stdin)["lease_fallback"])'; }
+expect "VMware: the Vagrantfile loads the lookup of a renamed VM's address" loaded "$(fallback PTL_PROVIDER=vmware)"
+expect "VirtualBox: it does not" "not loaded" "$(fallback)"
 
 # The bigger profile is asked for as "extended"; its older name, ampliado, still works.
 names() { vf "$@" | python3 -c 'import json, sys; print(" ".join(json.load(sys.stdin)["vms"]))'; }

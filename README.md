@@ -300,7 +300,7 @@ On Windows use the same commands with `.\lab.ps1` (or `lab.cmd`) instead of
 |---|---|
 | `lab install` | Everything the first time: setup, check, up, verify |
 | `lab setup` / `lab check` | Install VirtualBox + Vagrant (`lab setup vmware`: Vagrant's VMware support) / check this computer (changes nothing) |
-| `lab up` / `lab provision` | Create and configure the lab / re-run the configuration (safe to repeat) |
+| `lab up` / `lab provision` | Create and configure the lab (run it again after a failure and it carries on) / re-run the configuration (safe to repeat) |
 | `lab verify` | Check every layer (firewall, domain, shares, web, flags) and say how to fix what fails |
 | `lab snapshot` / `lab reset` | Save the clean state / go back to it |
 | `lab stop` / `lab start` / `lab status` | Power off / on (keeps everything) / what is running |
@@ -347,7 +347,9 @@ flowchart LR
   the machine list, map and scoreboard agree (`tools/prolab/build.py --check`), the
   wrapper scripts and the Packer template. A second workflow, run on demand, boots
   GW01 and WEB01 for real on a GitHub runner, runs the lab's playbook on them and
-  checks the sites and the scoreboard, also after a reboot.
+  checks the sites and the scoreboard, also after a reboot. A third runs on Windows:
+  `lab.ps1` under Windows PowerShell 5.1, and the VMware option against Vagrant's
+  real VMware utility.
 - **Why a repository and not OVAs:** random flags per build, no redistribution of
   Windows images, and a small, versioned download. A Packer skeleton for prebuilt
   images is in [packer/](packer/README.md) if a platform requires them.
@@ -394,7 +396,7 @@ What has been proven, and how:
 | **Domain** (objectives 6–13) | Deployed on that same build with no failed role. A complete manual run of this half is still in progress, so expect small fixes |
 | **GW01 + WEB01** | Booted for real in CI (GitHub runner + VirtualBox): playbook, containers, sites and scoreboard, also after a reboot |
 | **Ansible** | One pinned release from PyPI, nothing from Ansible Galaxy. GW01 and WEB01 are built with it in CI. The Windows machines were last built live with newer versions of the same collections, and CI checks that the pinned ones have every module and option the playbooks use |
-| **VMware Workstation** | Implemented, and its Windows setup is tested in CI; no complete live build yet |
+| **VMware Workstation** | Implemented. Its Windows setup and the way it finds each VM are tested in CI against Vagrant's real VMware utility. The first live attempt stopped at the first VM, which is fixed; no complete live build yet |
 | **Extended profile** | Experimental: its four extra machines have not been built live in the lab's current form, and BKP01 has no objective yet |
 | **Linux and macOS hosts** | `lab.sh` is tested in CI and the two Linux VMs are built on a Linux runner; the complete lab has not been built live on these hosts |
 

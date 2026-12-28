@@ -178,9 +178,18 @@ cmd_check() {
   return 0
 }
 
+# --- has the lab been configured? -----------------------------------------------
+# Vagrant marks a VM as provisioned before its first configuration ends, so after a run
+# that stopped half way a plain `vagrant up` skips that VM. Until a configuration has
+# finished (for this profile), `up` configures again the VMs that already exist.
+CONFIGURED_FILE=.vagrant/ptl/configured
+configured() { [[ -f "$CONFIGURED_FILE" && "$(head -1 "$CONFIGURED_FILE" | tr -d '\r')" == "$PROFILE" ]]; }
+mark_configured() { mkdir -p "$(dirname "$CONFIGURED_FILE")" && printf '%s\n' "$PROFILE" > "$CONFIGURED_FILE"; }
+up_command() { if configured; then echo "vagrant up"; else echo "vagrant up --provision"; fi; }
+
 # --- diagnose ------------------------------------------------------------------
-diagnose() {
-  local log="$1" found=0 n i=0 re msg fixes
+diagnose() {  # diagnose <log> [failed]: "failed" when the run that wrote the log stopped
+  local log="$1" failed="${2:-}" found=0 n i=0 re msg fixes
   step "What went wrong"
   n=$(grep -cv '^#' tools/diagnose.tsv)
   while IFS=$'\t' read -r re msg fixes; do
@@ -189,13 +198,20 @@ diagnose() {
     (( i == n && found > 0 )) && break          # last row = generic fallback
     if grep -Eq "$re" "$log"; then
       found=$((found+1)); bad "$msg"
-      IFS='|' read -ra fx <<<"$fixes"; for f in "${fx[@]}"; do hint "${f//lab /./lab.sh }"; done
+      # ("lab up" in the list becomes "./lab.sh up" here; the word "lab" elsewhere stays)
+      IFS='|' read -ra fx <<<"$fixes"
+      for f in "${fx[@]}"; do hint "$(sed -E 's#(^|[^[:alnum:]_./-])lab (setup|install|check|up|provision|verify|info|kali|snapshot|reset|stop|start|status|diagnose|destroy)\>#\1./lab.sh \2#g' <<<"$f")"; done
     fi
   done < tools/diagnose.tsv
   if (( found == 0 )); then
-    if ! grep -qE 'fatal:|UNREACHABLE|^There was an error|^An error|Error' "$log"; then ok "No errors found in this log."; return 0; fi
-    bad "Unknown error. The first failing lines were:"
-    grep -nE 'fatal:|UNREACHABLE|^There was an error|^An error|Error' "$log" | head -5 | sed 's/^/    /'
+    if grep -qE 'fatal:|UNREACHABLE|^There was an error|^An error|Error' "$log"; then
+      bad "Unknown error. The first failing lines were:"
+      grep -nE 'fatal:|UNREACHABLE|^There was an error|^An error|Error' "$log" | head -5 | sed 's/^/    /'
+    elif [[ -z "$failed" ]]; then ok "No errors found in this log."; return 0
+    else
+      bad "The run stopped, and this is not one of the failures the lab knows. Its last lines:"
+      grep -v '^[[:space:]]*$' "$log" | tail -12 | sed 's/^/    /'
+    fi
   fi
   echo; info "Full log: $log"
   info "Nothing is lost: fix the cause and run the same command again — finished steps are skipped."
@@ -363,16 +379,21 @@ case "${1:-}" in
     info "First time: it downloads ~25 GB and configures every VM. Expect 1-3 hours."
     info "You can leave it running. Everything is also saved in logs/."
     info "(The warnings about IPs ending in .1 are expected: GW01 is the lab's router.)"
-    if run_retry up vagrant up; then
+    if ! configured && [[ -n "$(provider_in_use)" ]]; then
+      info "An earlier run did not finish: this one carries on, and configures again the VMs that exist."
+    fi
+    # shellcheck disable=SC2046
+    if run_retry up $(up_command); then
+      mark_configured
       banner "Tenant 0 is up"; cmd_info; echo
       info "Recommended now:"
       info "  ./lab.sh verify      confirm every layer"
       info "  ./lab.sh snapshot    save this clean state for quick resets"
-    else diagnose "$LOG"; exit 1; fi ;;
+    else diagnose "$LOG" failed; exit 1; fi ;;
   provision)
     banner "Re-running the lab configuration"
-    if run_retry provision vagrant provision --provision-with lab-ip,controller,lab; then ok "Configuration finished without errors"
-    else diagnose "$LOG"; exit 1; fi ;;
+    if run_retry provision vagrant provision --provision-with lab-ip,controller,lab; then mark_configured; ok "Configuration finished without errors"
+    else diagnose "$LOG" failed; exit 1; fi ;;
   verify)   vagrant ssh gw01 -c "bash /vagrant/tools/verify-lab.sh" ;;
   info)     cmd_info ;;
   kali)     shift; cmd_kali "${1:-}" ;;
@@ -395,7 +416,7 @@ case "${1:-}" in
     read -r -p "  Type 'delete' to confirm: " a; [[ "$a" == "delete" ]] || die "Cancelled."
     # The flags are saved per lab (.vagrant/ptl/flags.json) so re-applying one play never
     # desyncs the scoreboard; a destroyed lab must not hand its flags to the next one.
-    vagrant destroy -f && rm -f .vagrant/ptl/flags.json && ok "Lab deleted. './lab.sh up' builds a fresh one (with new flags)." ;;
+    vagrant destroy -f && rm -f .vagrant/ptl/flags.json "$CONFIGURED_FILE" && ok "Lab deleted. './lab.sh up' builds a fresh one (with new flags)." ;;
   ""|-h|--help|help) usage ;;
   *) usage; die "Unknown command: $1" ;;
 esac

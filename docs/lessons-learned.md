@@ -98,6 +98,24 @@ on slow hosts (VirtualBox nested under Hyper-V):
   `web/proxy/default.conf` and re-provisioning left the proxy serving its old vhost
   map (the bare IP reached the wrong app) until the container was recreated;
   `web01_deploy` now force-recreates the proxy so it always runs the current config.
+- **On VMware, Vagrant loses a VM for half an hour when its name changes.** Vagrant
+  finds each VM through the DHCP lease of its NAT card, and asks its VMware utility
+  for it. The utility gives no answer while a card has valid leases under two host
+  names, because it takes them for two machines, and that is what a rename leaves
+  behind: Vagrant renames a Linux VM at its first boot and restarts its network, and
+  the lease it had under the box's name stays valid for 30 minutes. The first live
+  build on VMware stopped right there, at the first VM, with `not yet ready for SSH`.
+  Vagrant's other lookup, through VMware Tools, would have hidden it, but the lab
+  keeps it off: Tools may report the lab address, which the host cannot reach.
+  `tools/ptl-vmware-lease.rb` now answers when the utility does not, with the newest
+  valid lease of that card in the same file, and CI checks it on Windows against the
+  real utility.
+- **Vagrant marks a VM as provisioned before its first configuration ends.** After a
+  configuration that failed half way, `vagrant up` says `Machine already provisioned`
+  and does nothing, so repeating `lab up` did not carry on: it could even announce a
+  lab that was never configured. `lab up` now runs `vagrant up --provision` until a
+  configuration has finished once (it then writes `.vagrant/ptl/configured`), and a
+  plain `vagrant up` from then on. Destroying a VM clears that mark.
 - **Ansible Galaxy went offline for days, and no lab could be built.** GW01 used to
   download its three collections from Galaxy: the last download of a build that
   takes hours, and always the newest version. In December 2026 the Galaxy team

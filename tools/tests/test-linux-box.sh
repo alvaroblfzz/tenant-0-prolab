@@ -3,7 +3,8 @@
 # 31 December 2026) or where it is already downloaded, and gusztavvargadr's otherwise.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-mkdir "$T/lab"; cp "$ROOT/Vagrantfile" "$T/lab/"; mkdir -p "$T/lab/ansible/deploy/inventory"
+mkdir "$T/lab"; cp "$ROOT/Vagrantfile" "$T/lab/"; mkdir -p "$T/lab/ansible/deploy/inventory" "$T/lab/tools"
+cp "$ROOT/tools/ptl-vmware-lease.rb" "$T/lab/tools/"   # the Vagrantfile loads it on VMware
 cat > "$T/stub.rb" <<'R'
 module Vagrant; def self.configure(_) = nil; end
 today = Time.utc(*ENV["TODAY"].split("-").map(&:to_i))

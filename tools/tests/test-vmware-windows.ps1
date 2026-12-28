@@ -3,7 +3,8 @@
 <#
   The Windows half of the VMware option, on a real Windows and with the real Vagrant VMware
   Utility, but without VMware: it fakes the registry and the files of a Workstation 26H1 and
-  checks that `lab setup vmware` makes the utility find it.
+  checks that `lab setup vmware` makes the utility find it, and that a VM is still found
+  after its name changes (where the utility has no answer and Vagrant would stop).
 
   It writes to the registry, installs the utility and adds a firewall rule: only for a
   throw-away machine (GitHub's runners). It refuses to run anywhere else.
@@ -88,6 +89,21 @@ $r = Invoke-Utility GET '/vmnet'
 $nat = @($r.Body.vmnets | Where-Object { $_.type -eq 'nat' })
 Assert-True ($nat.Count -eq 1 -and $nat[0].name -eq 'vmnet8' -and $nat[0].dhcp -eq 'yes' -and $nat[0].subnet -eq '192.168.77.0') 'the NAT network'
 Assert-True ((Invoke-Utility GET '/vmnet/vmnet8/dhcplease/00:0c:29:aa:bb:cc').Body.ip -eq '192.168.77.131') "a VM's address"
+# A VM that has just been renamed keeps, for half an hour, the lease it got under its old
+# name. The utility then has no answer for it, which is what stops `vagrant up` at the first
+# Linux VM, and the lab's own lookup (tools\ptl-vmware-lease.rb) has one.
+$renamed = '00:0c:29:dd:ee:ff'
+foreach ($h in @('vagrant', '18:00:00', '18:30:00'), @('web01', '18:02:00', '18:32:00')) {
+    @('lease 192.168.77.140 {', "`tstarts 2 2026/12/22 $($h[1]);", "`tends 2 2036/12/22 $($h[2]);",
+      "`thardware ethernet $renamed;", "`tclient-hostname `"$($h[0])`";", '}') | Add-Content -Encoding ascii "$env:ProgramData\VMware\vmnetdhcp.leases"
+}
+$r = Invoke-Utility GET "/vmnet/vmnet8/dhcplease/$renamed"
+Assert-True (-not $r.Body.ip) "a renamed VM: the utility has no address for it (HTTP $($r.Status): $($r.Body.message))"
+Push-Location $Root
+$ours = "$(ruby -e "require './tools/ptl-vmware-lease'; print PtlVmwareLease.from_files('vmnet8', '$renamed')")"
+Pop-Location
+Assert-True ($ours -eq '192.168.77.140') "... and the lab finds it in the same lease file: $ours"
+Assert-True ((Invoke-Utility GET '/vmnet/vmnet8/dhcplease/00:0c:29:aa:bb:cc').Body.ip -eq '192.168.77.131') 'the utility still answers for the other VMs'
 Assert-True ((Invoke-Utility GET '/vmnet/vmnet8/portforward').Status -eq 200) 'the list of forwarded ports'
 Assert-True ((Invoke-Utility DELETE '/portforwards').Status -eq 204) 'its clean-up'
 Assert-True ((Invoke-Utility POST '/vmnet/verify').Status -eq 204) 'the check of the networks'

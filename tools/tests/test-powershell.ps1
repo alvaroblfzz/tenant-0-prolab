@@ -4,7 +4,8 @@
   Windows):  pwsh -NoProfile -File tools/tests/test-powershell.ps1
     1. every .ps1 of the lab parses;
     2. the freeze watchdog's decision logic (tools/ptl-watchdog.ps1);
-    3. the VMware option: edits to VMware's files and the NAT isolation ranges.
+    3. the VMware option: edits to VMware's files and the NAT isolation ranges;
+    4. lab.ps1: `up` carries on an unfinished lab, and what it says when a run stops.
   Nothing here touches VirtualBox or VMware.
 #>
 $ErrorActionPreference = 'Stop'
@@ -167,6 +168,44 @@ Assert-True ($lib.Count -eq 1 -and $lib[0].Name -eq 'Kali Linux' -and $lib[0].Pa
 Assert-True ((ConvertTo-AdapterMac '00:50:56:0a:bc:de') -eq '00-50-56-0A-BC-DE') 'MAC in the format Windows shows'
 Assert-True ((& $join (Get-PeerRanges -Ip '192.168.80.131' -PrefixLength 24 -Allowed '192.168.80.2', '8.8.8.8')) -eq '192.168.80.3-192.168.80.130|192.168.80.132-192.168.80.253') 'NAT isolation: the other VMs, but not itself, the PC, the gateway or the DHCP server'
 Assert-True ((& $join (Get-PeerRanges -Ip '172.16.4.9' -PrefixLength 22 -Allowed '172.16.4.2', '172.16.7.200')) -eq '172.16.4.3-172.16.4.8|172.16.4.10-172.16.7.199|172.16.7.201-172.16.7.253') 'NAT isolation: other subnet sizes'
+
+# --- 4. lab.ps1 --------------------------------------------------------------------------
+# In a copy of the lab and in another process: lab.ps1 moves to its folder and defines its
+# own Ok/Warn/Fail.
+Write-Host '== lab.ps1: carrying on, and explaining a run that stopped =='
+$T = Join-Path ([IO.Path]::GetTempPath()) ("ptl-labps-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force (Join-Path $T 'tools') | Out-Null
+Copy-Item (Join-Path $Root 'lab.ps1') $T
+Copy-Item (Join-Path $Root 'tools/ptl-vmware.ps1'), (Join-Path $Root 'tools/diagnose.tsv') (Join-Path $T 'tools')
+Set-Content -Encoding ASCII (Join-Path $T 'ssh.log') @('==> web01: Running provisioner: lab-ip (shell)...',
+    'The provider for this Vagrant-managed machine is reporting that it', 'is not yet ready for SSH. Depending on your provider this can carry')
+Set-Content -Encoding ASCII (Join-Path $T 'odd.log') @('something this tool has never seen', 'last line of the run')
+Set-Content -Encoding ASCII (Join-Path $T 'probe.ps1') @'
+$env:PTL_LAB_PS_LIB = '1'; $env:PROFILE = 'lite'
+. (Join-Path $PSScriptRoot 'lab.ps1') help
+"up-new=$(Get-UpCommand)"
+Set-Configured
+"up-done=$(Get-UpCommand)"
+"mark=$((Get-Content $ConfiguredFile -TotalCount 1).Trim())"
+$env:PROFILE = 'ampliado'
+"up-other=$(Get-UpCommand)"
+Write-Host '#ssh';  Invoke-Diagnose (Join-Path $PSScriptRoot 'ssh.log') -Failed
+Write-Host '#odd';  Invoke-Diagnose (Join-Path $PSScriptRoot 'odd.log') -Failed
+Write-Host '#hand'; Invoke-Diagnose (Join-Path $PSScriptRoot 'odd.log')
+'@
+$exe = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+$out = @(& $exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $T 'probe.ps1') 2>&1 | ForEach-Object { "$_" -replace "$([char]27)\[[0-9;]*m", '' })
+function Get-Part($tag) { $on = $false; $out | ForEach-Object { if ($_ -match '^#') { $on = ($_ -eq "#$tag") } elseif ($on) { $_ } } }
+Assert-True ($out -contains 'up-new=vagrant up --provision') 'a lab that has not finished its configuration: up configures again the VMs that exist'
+Assert-True (($out -contains 'up-done=vagrant up') -and ($out -contains 'mark=lite')) 'once it has finished (written down with its profile), up only starts the lab'
+Assert-True ($out -contains 'up-other=vagrant up --provision') 'another profile still has to be configured'
+$ssh = @(Get-Part 'ssh')
+Assert-True (@($ssh -match 'could not find the address of a VM').Count -eq 1) 'a VM whose address Vagrant cannot find is explained'
+Assert-True ((@($ssh -match ': \.\\lab\.ps1 status').Count -eq 1) -and (@($ssh -match 'and the lab works around it').Count -eq 1)) 'commands in the advice are spelled for this wrapper, and the word lab is left alone'
+$odd = @(Get-Part 'odd')
+Assert-True ((@($odd -match 'last line of the run').Count -eq 1) -and (@($odd -match 'No errors found').Count -eq 0)) "a failure it does not know shows the end of the run, not 'no errors'"
+Assert-True (@((Get-Part 'hand') -match 'No errors found').Count -eq 1) 'asked by hand about a clean log, it still says there are none'
+Remove-Item $T -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ''
 if ($script:fails) { Write-Host "$script:fails of $script:checks checks FAILED" -ForegroundColor Red; exit 1 }

@@ -1,7 +1,8 @@
 #Requires -Version 5
 <#
   lab.ps1 repeats `vagrant up/provision` (at most twice) when a run stopped on something
-  temporary, and never when a task really failed. Uses a fake vagrant.cmd (no VMs) and a
+  temporary, and never when a task really failed; and it writes down a configuration only
+  when it has finished (until then `up` carries it on). Uses a fake vagrant.cmd (no VMs) and a
   prefix that matches no VM, so the freeze watchdog it starts has nothing to watch.
   Windows only (lab.ps1 drives cmd.exe):   powershell -File tools\tests\test-wrapper-retry.ps1
 #>
@@ -45,6 +46,12 @@ function Expect($name, $want, $got) {
 Expect 'a temporary failure is repeated once and then succeeds (exit 0, 2 calls)' '0 2' (Run 'transient-once')
 Expect 'a persistent temporary failure stops after 2 repeats (exit 1, 3 calls)' '1 3' (Run 'transient-always')
 Expect 'a real task failure is NOT repeated (exit 1, 1 call)' '1 1' (Run 'hard')
+$mark = "$T\lab\.vagrant\ptl\configured"
+Remove-Item $mark -ErrorAction SilentlyContinue
+[void](Run 'hard')
+Expect 'a configuration that failed is not written down as finished' 'False' "$(Test-Path $mark)"
+[void](Run 'transient-once')
+Expect 'a configuration that finished is written down, with its profile' 'lite' "$(if (Test-Path $mark) { (Get-Content $mark -TotalCount 1).Trim() })"
 Remove-Item $T -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:fails) { exit 1 }
 Write-Host 'wrapper retry (PowerShell): all checks passed' -ForegroundColor Green

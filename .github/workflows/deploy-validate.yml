@@ -12,6 +12,7 @@ on:
       - "Vagrantfile"
       - "tools/*.ps1"
       - "tools/*.sh"
+      - "tools/*.rb"
       - "tools/diagnose.tsv"
       - "tools/tests/**"
       - "lab.ps1"
@@ -30,6 +31,7 @@ on:
       - "Vagrantfile"
       - "tools/*.ps1"
       - "tools/*.sh"
+      - "tools/*.rb"
       - "tools/diagnose.tsv"
       - "tools/tests/**"
       - "lab.ps1"
@@ -80,6 +82,14 @@ jobs:
       # session, a download timeout) but never a real task failure; fake vagrant, no VMs.
       - name: lab.sh retry layer
         run: bash tools/tests/test-wrapper-retry.sh
+      # On VMware, Vagrant's utility has no address for a VM whose name has just changed,
+      # and the lab reads it from VMware's leases instead. That fallback sits in front of a
+      # method of the Vagrant plugin: the newest release must still have it.
+      - name: "VMware: a renamed VM is still found"
+        run: |
+          gem fetch vagrant-vmware-desktop --clear-sources --source https://rubygems.org
+          gem unpack vagrant-vmware-desktop-*.gem --target "$RUNNER_TEMP/vmware-plugin"
+          PTL_VMWARE_PLUGIN="$(echo "$RUNNER_TEMP"/vmware-plugin/vagrant-vmware-desktop-*)" ruby tools/tests/test-vmware-lease.rb
       # Weakness roles are applied through ansible/vulns/guarded_role.yml: one that fails is
       # recorded and the run goes on, and summary.yml fails the run at the very end.
       - name: Guarded weakness roles (toy roles, no VMs)

@@ -326,6 +326,27 @@ try:
 except Exception as e:  # noqa: BLE001
     check("the controller's Ansible is pinned", False, str(e))
 
+# Two things that stopped the first live build on VMware. Vagrant's VMware utility has no
+# address for a VM whose name has just changed, so the Vagrantfile loads the lab's own
+# lookup; and `vagrant up` skips a VM whose first configuration failed, so the wrappers
+# force the configuration until it has finished once.
+try:
+    vf = open(os.path.join(ROOT, "Vagrantfile")).read()
+    check("on VMware the Vagrantfile loads the lookup of a renamed VM's address",
+          os.path.isfile(os.path.join(ROOT, "tools/ptl-vmware-lease.rb"))
+          and bool(re.search(r'if VMWARE\n\s+require_relative "tools/ptl-vmware-lease"\n\s+PtlVmwareLease\.install!', vf)))
+    check("... and still keeps VMware Tools out of it (it may report the lab address)",
+          "v.enable_vmrun_ip_lookup = false" in vf)
+    for wrapper in ("lab.sh", "lab.ps1"):
+        text = open(os.path.join(ROOT, wrapper), newline="").read()
+        check(f"{wrapper}: up repeats the configuration until it has finished once",
+              "vagrant up --provision" in text and ".vagrant" in text and "configured" in text
+              and not re.search(r"""(run_retry up vagrant up;|Invoke-WithWatchdog 'up' 'vagrant up'\))""", text))
+    check("destroying a VM clears the mark of a finished configuration",
+          bool(re.search(r"trigger\.after :destroy.*?PTL_CONFIGURED", vf, re.S)))
+except Exception as e:  # noqa: BLE001
+    check("VMware address lookup and resumable up", False, str(e))
+
 # compose override + lab-routes unit
 try:
     d = yaml.safe_load(render("ansible/deploy/roles/gw01_scoreboard/templates/compose.override.yml.j2", dict(scoreboard_port=8090)))

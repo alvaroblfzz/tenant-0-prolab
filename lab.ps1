@@ -88,6 +88,20 @@ function Select-Provider($name) {
     $script:Vmware = $script:Provider -eq 'vmware_desktop'
 }
 
+# --- has the lab been configured? -------------------------------------------------------
+# Vagrant marks a VM as provisioned before its first configuration ends, so after a run
+# that stopped half way a plain `vagrant up` skips that VM. Until a configuration has
+# finished (for this profile), `up` configures again the VMs that already exist.
+$ConfiguredFile = Join-Path $Root '.vagrant\ptl\configured'
+function Test-Configured {
+    (Test-Path $ConfiguredFile) -and ("$(Get-Content $ConfiguredFile -TotalCount 1)".Trim() -eq $env:PROFILE)
+}
+function Set-Configured {
+    New-Item -ItemType Directory -Force (Split-Path $ConfiguredFile) | Out-Null
+    Set-Content -Path $ConfiguredFile -Value $env:PROFILE -Encoding ASCII
+}
+function Get-UpCommand { if (Test-Configured) { 'vagrant up' } else { 'vagrant up --provision' } }
+
 # Machines that exist (so start/snapshot never create a VM the user skipped or removed)
 function Get-CreatedMachines {
     vagrant status --machine-readable | ForEach-Object {
@@ -226,7 +240,8 @@ function Invoke-Check {
 }
 
 # --- diagnose -------------------------------------------------------------------------
-function Invoke-Diagnose($log) {
+# -Failed: the run that wrote the log stopped (so "no errors found" would not be true).
+function Invoke-Diagnose($log, [switch]$Failed) {
     Step "What went wrong"
     $text = Get-Content $log -Raw -ErrorAction SilentlyContinue
     $rows = @(Get-Content (Join-Path $Root 'tools\diagnose.tsv') | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { , ($_ -split "`t") })
@@ -236,14 +251,21 @@ function Invoke-Diagnose($log) {
         if ($i -eq $rows.Count - 1 -and $found -gt 0) { break }   # last row = generic fallback
         if ($text -match $r[0]) {
             $found++; Bad $r[1]
-            $r[2] -split '\|' | ForEach-Object { Hint ($_ -replace '\blab ', '.\lab.ps1 ') }
+            # ("lab up" in the list becomes ".\lab.ps1 up" here; the word "lab" elsewhere stays)
+            $r[2] -split '\|' | ForEach-Object { Hint ($_ -replace '(?<![\w./\\-])lab (?=(setup|install|check|up|provision|verify|info|kali|snapshot|reset|stop|start|status|diagnose|destroy)\b)', '.\lab.ps1 ') }
         }
     }
     if ($found -eq 0) {
         $lines = @(Select-String -CaseSensitive -Path $log -Pattern 'fatal:|UNREACHABLE|^There was an error|^An error|Error' | Select-Object -First 5)
-        if (-not $lines) { Ok "No errors found in this log."; return }
-        Bad "Unknown error. The first failing lines were:"
-        $lines | ForEach-Object { Info $_.Line }
+        if ($lines) {
+            Bad "Unknown error. The first failing lines were:"
+            $lines | ForEach-Object { Info $_.Line }
+        }
+        elseif (-not $Failed) { Ok "No errors found in this log."; return }
+        else {
+            Bad "The run stopped, and this is not one of the failures the lab knows. Its last lines:"
+            @(Get-Content $log | Where-Object { "$_".Trim() }) | Select-Object -Last 12 | ForEach-Object { Info $_ }
+        }
     }
     Write-Host ""
     Info "Full log: $log"
@@ -364,12 +386,16 @@ function Invoke-Up {
     Info "First time: it downloads ~25 GB and configures every VM. Expect 1-3 hours."
     Info "You can leave it running. Everything is also saved in logs\."
     Info "(The warnings about IPs ending in .1 are expected: GW01 is the lab's router.)"
-    if (Invoke-WithWatchdog 'up' 'vagrant up') {
+    if (-not (Test-Configured) -and (Get-ProviderInUse)) {
+        Info "An earlier run did not finish: this one carries on, and configures again the VMs that exist."
+    }
+    if (Invoke-WithWatchdog 'up' (Get-UpCommand)) {
+        Set-Configured
         Banner "Tenant 0 is up"
         Show-Info
         return $true
     }
-    Invoke-Diagnose $script:Log
+    Invoke-Diagnose $script:Log -Failed
     return $false
 }
 
@@ -397,6 +423,8 @@ function Restore-VmwareSupport {
     Info "VMware Workstation changed since the setup: running the setup again so that Vagrant sees it."
     if (-not (Invoke-Setup -NoPause)) { Fail "The setup did not finish (see above). Fix it and run the same command again." }
 }
+
+if ($env:PTL_LAB_PS_LIB -eq '1') { return }   # the tests load the functions above and stop here
 
 $choice = if ($Command -in 'setup', 'install', 'up') { $Arg } else { '' }
 if ($Command -notin 'help', '-h', '--help', '/?', 'diagnose') { Select-Provider $choice }
@@ -427,8 +455,8 @@ switch ($Command.ToLower()) {
     }
     'provision' {
         Banner "Re-running the lab configuration"
-        if (Invoke-WithWatchdog 'provision' 'vagrant provision --provision-with lab-ip,controller,lab') { Ok "Configuration finished without errors" }
-        else { Invoke-Diagnose $script:Log; exit 1 }
+        if (Invoke-WithWatchdog 'provision' 'vagrant provision --provision-with lab-ip,controller,lab') { Set-Configured; Ok "Configuration finished without errors" }
+        else { Invoke-Diagnose $script:Log -Failed; exit 1 }
     }
     'watch' {
         if ($Vmware) { Info "Not needed on VMware: the hang it watches for only happens to VirtualBox on Hyper-V."; exit 0 }
@@ -495,7 +523,7 @@ switch ($Command.ToLower()) {
         vagrant destroy -f
         # The flags are saved per lab (.vagrant\ptl\flags.json) so re-applying one play never
         # desyncs the scoreboard; a destroyed lab must not hand its flags to the next one.
-        if ($LASTEXITCODE -eq 0) { Remove-Item -LiteralPath (Join-Path $PSScriptRoot '.vagrant\ptl\flags.json') -Force -ErrorAction SilentlyContinue }
+        if ($LASTEXITCODE -eq 0) { Remove-Item -LiteralPath (Join-Path $PSScriptRoot '.vagrant\ptl\flags.json'), $ConfiguredFile -Force -ErrorAction SilentlyContinue }
         if ($LASTEXITCODE -eq 0) { Ok "Lab deleted. '.\lab.ps1 up' builds a fresh one (with new flags)." }
     }
     { $_ -in 'help', '-h', '--help', '/?' } { Show-Usage }

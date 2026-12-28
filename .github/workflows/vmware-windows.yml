@@ -1,20 +1,33 @@
 name: vmware-windows
 
-# The Windows half of the VMware option on a real Windows (Windows PowerShell 5.1, the real
-# registry and the real Vagrant VMware Utility). Only when one of its files changes.
+# The Windows half of the lab on a real Windows (Windows PowerShell 5.1, the real registry
+# and the real Vagrant VMware Utility): the VMware option, and lab.ps1 itself. Only when one
+# of its files changes.
 on:
   push:
     branches: [main]
     paths:
       - "tools/ptl-vmware.ps1"
+      - "tools/ptl-vmware-lease.rb"
       - "tools/ptl-win-ip.ps1"
+      - "tools/diagnose.tsv"
       - "tools/tests/test-vmware-windows.ps1"
+      - "tools/tests/test-vmware-lease.rb"
+      - "tools/tests/test-wrapper-retry.ps1"
+      - "tools/tests/test-powershell.ps1"
+      - "lab.ps1"
       - ".github/workflows/vmware-windows.yml"
   pull_request:
     paths:
       - "tools/ptl-vmware.ps1"
+      - "tools/ptl-vmware-lease.rb"
       - "tools/ptl-win-ip.ps1"
+      - "tools/diagnose.tsv"
       - "tools/tests/test-vmware-windows.ps1"
+      - "tools/tests/test-vmware-lease.rb"
+      - "tools/tests/test-wrapper-retry.ps1"
+      - "tools/tests/test-powershell.ps1"
+      - "lab.ps1"
       - ".github/workflows/vmware-windows.yml"
   workflow_dispatch:
 
@@ -24,6 +37,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Vagrant's utility finds Workstation 26H1
+      - name: Vagrant's utility finds Workstation 26H1, and a renamed VM is still found
         shell: powershell
         run: ./tools/tests/test-vmware-windows.ps1
+      - name: A renamed VM's address, read from VMware's leases
+        shell: powershell
+        run: ruby tools/tests/test-vmware-lease.rb
+      - name: lab.ps1 in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          ./tools/tests/test-powershell.ps1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tools/tests/test-wrapper-retry.ps1

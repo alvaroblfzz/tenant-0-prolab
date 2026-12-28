@@ -494,17 +494,23 @@ switch ($Command.ToLower()) {
     'snapshot' {
         Banner "Saving snapshot 'clean' (stops the lab for a moment)"
         $vms = @(Get-CreatedMachines)
+        if (-not $vms) { Fail "There is no lab yet. Create it with: .\lab.ps1 up" }   # (with no names, `vagrant up` would create one)
         vagrant halt
         vagrant snapshot save -f clean
         $rc = $LASTEXITCODE
         Info "Starting the lab again..."
         vagrant up --no-provision @vms | Out-Null
-        if ($rc -eq 0) { Ok "Saved. Go back to it anytime with: .\lab.ps1 reset" } else { Fail "The snapshot failed (see above)." }
+        $up = $LASTEXITCODE
+        if ($rc -ne 0) { Fail "The snapshot failed (see above)." }
+        if ($up -ne 0) { Fail "The snapshot is saved, but the lab did not start again. Start it with: .\lab.ps1 start" }
+        Ok "Saved. Go back to it anytime with: .\lab.ps1 reset"
     }
     'reset' {
         Banner "Restoring snapshot 'clean'"
         $bad = @()
-        foreach ($vm in @(Get-CreatedMachines)) {
+        $vms = @(Get-CreatedMachines)
+        if (-not $vms) { Fail "There is no lab yet. Create it with: .\lab.ps1 up" }
+        foreach ($vm in $vms) {
             vagrant snapshot restore --no-provision $vm clean
             if ($LASTEXITCODE -ne 0) { $bad += $vm }
         }

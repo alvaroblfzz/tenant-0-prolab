@@ -399,12 +399,17 @@ case "${1:-}" in
   kali)     shift; cmd_kali "${1:-}" ;;
   snapshot)
     banner "Saving snapshot 'clean' (stops the lab for a moment)"
-    vms=$(created_vms); vagrant halt; vagrant snapshot save -f clean; rc=$?
-    info "Starting the lab again..."; vagrant up --no-provision $vms >/dev/null
-    [[ $rc -eq 0 ]] && ok "Saved. Go back to it anytime with: ./lab.sh reset" || die "The snapshot failed (see above)." ;;
+    vms=$(created_vms); [[ -n "$vms" ]] || die "There is no lab yet. Create it with: ./lab.sh up"   # (with no names, `vagrant up` would create one)
+    vagrant halt; vagrant snapshot save -f clean; rc=$?
+    # shellcheck disable=SC2086
+    info "Starting the lab again..."; vagrant up --no-provision $vms >/dev/null; up=$?
+    [[ $rc -eq 0 ]] || die "The snapshot failed (see above)."
+    [[ $up -eq 0 ]] || die "The snapshot is saved, but the lab did not start again. Start it with: ./lab.sh start"
+    ok "Saved. Go back to it anytime with: ./lab.sh reset" ;;
   reset)
     banner "Restoring snapshot 'clean'"; bad=()
-    for vm in $(created_vms); do vagrant snapshot restore --no-provision "$vm" clean || bad+=("$vm"); done
+    vms=$(created_vms); [[ -n "$vms" ]] || die "There is no lab yet. Create it with: ./lab.sh up"
+    for vm in $vms; do vagrant snapshot restore --no-provision "$vm" clean || bad+=("$vm"); done
     (( ${#bad[@]} == 0 )) || die "Not restored: ${bad[*]} (no 'clean' snapshot? Save one with: ./lab.sh snapshot)"
     ok "Lab back to its clean state" ;;
   stop)     vagrant halt ;;

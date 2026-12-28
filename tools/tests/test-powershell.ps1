@@ -218,6 +218,40 @@ Assert-True (($out -contains 'reset-temporary=True') -and (@($reset -match 'stop
 $odd = @(Get-Part 'odd')
 Assert-True ((@($odd -match 'last line of the run').Count -eq 1) -and (@($odd -match 'No errors found').Count -eq 0)) "a failure it does not know shows the end of the run, not 'no errors'"
 Assert-True (@((Get-Part 'hand') -match 'No errors found').Count -eq 1) 'asked by hand about a clean log, it still says there are none'
+
+# Snapshot and reset, with a vagrant that only writes down what it is asked and says
+# whether the lab exists.
+$bin = Join-Path $T 'bin'; New-Item -ItemType Directory -Force $bin | Out-Null
+$calls = Join-Path $T 'calls.txt'
+if ($PSVersionTable.PSEdition -eq 'Desktop' -or $IsWindows) {
+    Set-Content -Encoding ASCII (Join-Path $bin 'vagrant.cmd') @('@echo off', '>>"%PTL_TEST_CALLS%" echo %*',
+        'if "%1 %2"=="status --machine-readable" ( echo 1,web01,state,%PTL_TEST_STATE%& echo 1,gw01,state,%PTL_TEST_STATE%& exit /b 0 )',
+        'if "%1 %2"=="up --no-provision" exit /b %PTL_TEST_UPRC%', 'exit /b 0')
+} else {
+    Set-Content -Encoding ASCII (Join-Path $bin 'vagrant') @('#!/bin/sh', 'echo "$*" >> "$PTL_TEST_CALLS"', 'case "$1 $2" in',
+        '  "status --machine-readable") for vm in web01 gw01; do echo "1,$vm,state,$PTL_TEST_STATE"; done ;;',
+        '  "up --no-provision") exit "$PTL_TEST_UPRC" ;;', 'esac', 'exit 0')
+    chmod +x (Join-Path $bin 'vagrant')
+}
+function Invoke-Lab($command, $state, $uprc = '0') {
+    $env:PTL_TEST_CALLS = $calls; $env:PTL_TEST_STATE = $state; $env:PTL_TEST_UPRC = $uprc
+    Set-Content -Encoding ASCII $calls ''
+    $old = $env:PATH; $env:PATH = $bin + [IO.Path]::PathSeparator + $old
+    try { $text = @(& $exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $T 'lab.ps1') $command 2>&1 | ForEach-Object { "$_" }); $rc = $LASTEXITCODE }
+    finally { $env:PATH = $old }
+    $asked = @(Get-Content $calls | ForEach-Object { "$_".Trim() } | Where-Object { $_ -and $_ -notmatch '^status' }) -join ';'
+    [pscustomobject]@{ Rc = $rc; Asked = $asked; Text = $text }
+}
+$r = Invoke-Lab 'snapshot' 'running'
+Assert-True ($r.Rc -eq 0 -and $r.Asked -eq 'halt;snapshot save -f clean;up --no-provision web01 gw01') 'snapshot: stop, save, start the same VMs again'
+$r = Invoke-Lab 'snapshot' 'not_created'
+Assert-True ($r.Rc -eq 1 -and $r.Asked -eq '') "snapshot with no lab does nothing (a bare 'vagrant up' would create one)"
+$r = Invoke-Lab 'snapshot' 'running' '1'
+Assert-True ($r.Rc -eq 1 -and @($r.Text -match 'did not start again').Count -eq 1) 'snapshot saved but the lab did not start again: it fails and says how to start it'
+$r = Invoke-Lab 'reset' 'running'
+Assert-True ($r.Rc -eq 0 -and $r.Asked -eq 'snapshot restore --no-provision web01 clean;snapshot restore --no-provision gw01 clean') 'reset: every VM goes back to the snapshot'
+$r = Invoke-Lab 'reset' 'not_created'
+Assert-True ($r.Rc -eq 1 -and $r.Asked -eq '') 'reset with no lab says so'
 Remove-Item $T -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ''

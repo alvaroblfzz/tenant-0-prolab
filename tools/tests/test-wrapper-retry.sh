@@ -62,5 +62,30 @@ expect "a failure it does not know shows the end of the run, not 'no errors'" "1
   "$(say "$T/odd.log" failed | grep -c 'last line of the run') $(say "$T/odd.log" failed | grep -c 'No errors found')"
 expect "asked by hand about a clean log, it still says there are none" 1 "$(say "$T/odd.log" | grep -c 'No errors found')"
 
+echo "== snapshot and reset =="
+# Another fake vagrant: it writes down what it is asked, and says whether the lab exists.
+mkdir -p "$T/bin2"
+cat > "$T/bin2/vagrant" <<'F'
+#!/usr/bin/env bash
+echo "$*" >> "$CALLS"
+case "$1 ${2:-}" in
+  "status --machine-readable") for vm in web01 gw01; do echo "1,$vm,state,$STATE"; done ;;
+  "up --no-provision") exit "${UPRC:-0}" ;;
+esac
+exit 0
+F
+chmod +x "$T/bin2/vagrant"
+snap() {  # snap <command> <state> [up's exit code] -> prints "<exit> <what vagrant was asked, but for status>"
+  export CALLS="$T/calls" STATE="$2" UPRC="${3:-0}"; : > "$CALLS"
+  set +e; (cd "$T/lab" && PATH="$T/bin2:$PATH" bash lab.sh "$1" > "$T/snap.out" 2>&1); local rc=$?; set -e
+  echo "$rc $(grep -v '^status' "$CALLS" | tr '\n' ';')"
+}
+expect "snapshot: stop, save, start the same VMs again" "0 halt;snapshot save -f clean;up --no-provision web01 gw01;" "$(snap snapshot running)"
+expect "snapshot with no lab does nothing (a bare 'vagrant up' would create one)" "1 " "$(snap snapshot not_created)"
+expect "snapshot saved but the lab did not start again: it fails and says how to start it" "1 1" \
+  "$(snap snapshot running 1 | cut -d' ' -f1) $(grep -c 'did not start again. Start it with: ./lab.sh start' "$T/snap.out")"
+expect "reset: every VM goes back to the snapshot" "0 snapshot restore --no-provision web01 clean;snapshot restore --no-provision gw01 clean;" "$(snap reset running)"
+expect "reset with no lab says so" "1 " "$(snap reset not_created)"
+
 [ "$fail" -eq 0 ] && echo "wrapper retry: all checks passed"
 exit "$fail"

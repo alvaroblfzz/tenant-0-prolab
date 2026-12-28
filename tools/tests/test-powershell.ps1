@@ -257,3 +257,4 @@ Remove-Item $T -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''
 if ($script:fails) { Write-Host "$script:fails of $script:checks checks FAILED" -ForegroundColor Red; exit 1 }
 Write-Host "All $script:checks checks passed" -ForegroundColor Green
+exit 0   # (the last command run above, lab.ps1 with no lab, ended in 1: that is not this script's result)

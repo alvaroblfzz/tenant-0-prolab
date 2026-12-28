@@ -1,0 +1,22 @@
+---
+# Applies ONE weakness role without letting a failure stop the whole deployment.
+# Included from vulns.yml in a loop (loop_var: ptl_role).
+#
+# Why: when a role fails, Ansible drops that host from every later play, and when the
+# only host of a play fails ("NO MORE HOSTS LEFT") it ends the entire run. A bug in the
+# last objective then also skipped the FS01 share (obj-06) and the management
+# hardening, and each live run exposed only one bug. Here a failure is recorded in
+# ptl_deferred (a per-host fact), the run carries on with the next role, and
+# summary.yml fails the run at the very end, listing everything that was not planted.
+- name: "Weakness {{ ptl_role }}"
+  block:
+    - name: "Apply {{ ptl_role }}"
+      ansible.builtin.include_role:
+        name: "{{ ptl_role }}"
+  rescue:
+    - name: "{{ ptl_role }} FAILED on {{ inventory_hostname }}: the run continues"
+      ansible.builtin.set_fact:
+        ptl_deferred: "{{ (ptl_deferred | default([])) + [ptl_role ~ ' on ' ~ inventory_hostname ~ ' (task: ' ~ (ansible_failed_task.name | default('?', true)) ~ ')'] }}"
+    - name: "What failed in {{ ptl_role }}"
+      ansible.builtin.debug:
+        msg: "{{ ansible_failed_result.msg | default('(the task output is hidden by no_log; re-run it with no_log off to see it)') }}"

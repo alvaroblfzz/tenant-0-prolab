@@ -1,0 +1,10 @@
+---
+# DC02 (second DC, ampliado profile). Windows.
+lab_gateway: "10.10.10.1"
+win_lab_routes:
+  - { dest: "10.10.20.0", mask: "255.255.255.0" }
+  - { dest: "10.10.50.0", mask: "255.255.255.0" }
+  - { dest: "10.10.40.0", mask: "255.255.255.0" }
+
+# This DC's address on the lab network (the only one it should announce in DNS).
+lab_ip: "10.10.10.11"

@@ -1,0 +1,7 @@
+---
+# Static lab routing (Windows). Same idea as lab_routing but using persistent
+# `route -p add`. Set per host in the inventory:
+#   lab_gateway   = GW01's address on THIS host's segment (e.g. 10.10.10.1)
+#   win_lab_routes = far subnets as {dest, mask} pairs
+lab_gateway: "10.10.10.1"
+win_lab_routes: []

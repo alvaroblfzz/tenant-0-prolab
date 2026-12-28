@@ -1,0 +1,33 @@
+# Secretos: nunca se suben
+.vault_pass
+ansible/group_vars/*/vault.yml
+
+# Flags resueltas del reto (solo para el organizador)
+soluciones/flags.txt
+# Per-lab random service secrets when the deploy runs outside Vagrant (with Vagrant
+# they live in .vagrant/ptl/, already ignored below)
+soluciones/secrets/
+
+# Clave real del scoreboard por despliegue (el .sample sí se versiona)
+scoreboard/flags.json
+
+# Flags/knobs por despliegue para los contenedores (los genera tools/gen-flags.sh)
+web/.env
+
+# Caches de Python
+__pycache__/
+*.pyc
+
+# Restos de Ansible
+*.retry
+
+# Vagrant
+.vagrant/
+
+# Packer build artifacts (prebuilt boxes / OVAs)
+packer/output/
+packer/packer_cache/
+
+# Inventario generado por el Vagrantfile y logs de lab.sh/lab.ps1
+ansible/deploy/inventory/vagrant.yml
+logs/

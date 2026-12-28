@@ -1,0 +1,12 @@
+---
+# Additional DCs (ampliado dc02): their management logins are the DOMAIN accounts
+# DC01 just rotated, so they only need the marker that switches Ansible and
+# Vagrant's WinRM channel to the lab password.
+- name: Mark this DC as using the lab management password
+  ansible.builtin.copy:
+    dest: "{{ ptl_secret_dir }}/hardened-{{ inventory_hostname }}"
+    content: "domain management logins rotated on dc01 by mgmt_hardening\n"
+    mode: "0644"
+  delegate_to: localhost
+  when:
+    - (ptl_secret_dir ~ '/hardened-dc01') is file

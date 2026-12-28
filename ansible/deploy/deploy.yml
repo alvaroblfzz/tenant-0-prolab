@@ -1,0 +1,33 @@
+---
+# Deploy the challenge's CONTAINER services with this deployment's flags.
+#
+# The `flags` role runs first and produces the SAME random set on every host;
+# then WEB01 brings up the web stack (flags/creds injected) and GW01 the
+# scoreboard (the matching key). Ansible facts (ctf_flags) only live within a
+# single run, so flag generation and deployment MUST be one playbook.
+#
+# It is one layer of site.yml, the playbook `lab up` and `lab provision` run from
+# GW01, after the domain exists and before the AD-side weaknesses
+# (ansible/vulns/vulns.yml). The credentials the sites leak are the real domain
+# ones: every password is random per lab and comes from the inventory's group_vars.
+# The order of the layers and the full flag matrix are in docs/integration.md.
+
+- name: Generate this deployment's flags (same set on every host)
+  hosts: all
+  gather_facts: false
+  roles:
+    - flags
+
+- name: WEB01 — containerised web stack with injected flags/creds
+  hosts: web01
+  become: true
+  vars_files:
+    - ../vars/empresa.yml
+  roles:
+    - web01_deploy
+
+- name: GW01 — scoreboard with this deployment's key
+  hosts: gw01
+  become: true
+  roles:
+    - gw01_scoreboard

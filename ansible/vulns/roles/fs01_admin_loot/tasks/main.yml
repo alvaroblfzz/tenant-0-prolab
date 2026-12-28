@@ -1,0 +1,74 @@
+---
+# obj-10 (FS01 side) — SECOND DOMAIN PIVOT. T1078.002 / T1552.001.
+# INTENTIONAL WEAKNESS: svc-filesync (the account the player cracks after the
+# targeted Kerberoast, role e17_targeted_roast) is a member of FS01's local
+# Administrators, so its password = admin on the file server (WinRM or SMB).
+# The loot is the directory-sync prep folder (admins only): a script that runs
+# as the sysadmin lromero, with lromero's password stored as a SecureString
+# encrypted with a static AES key saved right next to it (ConvertFrom-SecureString
+# -Key). Anyone who reads both files decrypts it. lromero holds AddSelf on
+# GG_DirSync_Admins (role e18_dirsync_acl) -> obj-11.
+# Mitigation: never store a reusable key beside the secret it protects (use DPAPI
+# bound to the service account, or a gMSA), and keep service accounts out of
+# local Administrators.
+
+- name: svc-filesync is a local administrator of FS01 (WEAKNESS)
+  ansible.windows.win_group_membership:
+    name: Administrators
+    members:
+      - "{{ fs01_admin_member }}"
+    state: present
+
+- name: Create the flag folder
+  ansible.windows.win_file:
+    path: "{{ flag_fs01_dir }}"
+    state: directory
+
+- name: Drop the obj-10 flag, readable only by administrators
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $f = '{{ flag_fs01_file }}'
+      $body = "{{ flag_fs01_admin }}`n"
+      $cur = if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Raw } else { $null }
+      if ($cur -ne $body) { Set-Content -LiteralPath $f -Value $body -NoNewline -Encoding ASCII; $Ansible.Changed = $true } else { $Ansible.Changed = $false }
+      & icacls.exe $f /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "icacls failed on $f" }
+
+- name: Plant the directory-sync prep folder (admins only) with the AES-key credential (WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $dir = '{{ dirsync_dir }}'
+      New-Item -ItemType Directory -Path $dir -Force | Out-Null
+      & icacls.exe $dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "icacls failed on $dir" }
+
+      # A fresh 256-bit key every run; the credential is re-encrypted with it, so
+      # the pair always decrypts to the current AD password.
+      $key = New-Object byte[] 32
+      [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($key)
+      Set-Content -LiteralPath (Join-Path $dir 'dirsync.key') -Value $key -Encoding ASCII
+      $sec = ConvertTo-SecureString '{{ dirsync_password }}' -AsPlainText -Force
+      Set-Content -LiteralPath (Join-Path $dir 'lromero.cred') -Value (ConvertFrom-SecureString -SecureString $sec -Key $key) -Encoding ASCII
+
+      $script = @'
+      # Directory-sync prep (Entra Connect pilot) - Systems / L. Romero
+      # Runs from FS01 during the maintenance window. Joins the installer account
+      # to GG_DirSync_Admins (the group delegated on the domain root for the
+      # connector install) and checks that the sync OUs exist.
+      # TODO: move to a gMSA before go-live. Do NOT copy this folder anywhere.
+      $key  = Get-Content "$PSScriptRoot\dirsync.key"
+      $pass = Get-Content "$PSScriptRoot\lromero.cred" | ConvertTo-SecureString -Key $key
+      $cred = New-Object System.Management.Automation.PSCredential('{{ domain_netbios }}\{{ dirsync_user }}', $pass)
+
+      # Members of the group may add/remove themselves (self-service for the
+      # installer during the window).
+      Add-ADGroupMember -Identity '{{ dirsync_group }}' -Members '{{ dirsync_user }}' -Credential $cred -Server dc01
+      Get-ADOrganizationalUnit -Filter * -SearchBase 'OU=PurpleLab,{{ dominio_dn }}' -Credential $cred -Server dc01 |
+          Select-Object Name, DistinguishedName
+      Remove-ADGroupMember -Identity '{{ dirsync_group }}' -Members '{{ dirsync_user }}' -Credential $cred -Server dc01 -Confirm:$false
+      '@
+      Set-Content -LiteralPath (Join-Path $dir 'Prepare-DirSync.ps1') -Value $script -Encoding UTF8
+      $Ansible.Changed = $true
+  no_log: true

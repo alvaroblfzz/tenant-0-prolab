@@ -1,0 +1,117 @@
+---
+# obj-06 — FS01 file shares: the FIRST DOMAIN PIVOT. T1135 / T1552.001.
+# INTENTIONAL WEAKNESS: the IT "Deploy" share (imaging answer files and scripts)
+# is readable by every domain user. The WS01 build's unattend.xml AutoLogs on as
+# the helpdesk technician dortega and keeps its password, "encrypted" the way
+# unattend files do it: base64 of UTF-16LE(password + "Password"), i.e. encoded,
+# not encrypted. The first domain account the player has (svc-webbackup, from
+# WEB01's /root/.smbcredentials, obj-05) lists FS01's shares and reads it. dortega
+# is in WS01's Remote Management Users (role smbwinrm_access) -> obj-07.
+# HostingBackups is where WEB01 ships its tenant archives (svc-webbackup only).
+# Mitigation: no credentials in answer files (or a throwaway local account wiped
+# after setup), and least-privilege share ACLs on deployment shares.
+
+- name: Create the share folders
+  ansible.windows.win_file:
+    path: "{{ item }}"
+    state: directory
+  loop:
+    - "{{ deploy_share_path }}"
+    - "{{ deploy_share_path }}\\Unattend"
+    - "{{ deploy_share_path }}\\Scripts"
+    - "{{ deploy_share_path }}\\Apps"
+    - "{{ backups_share_path }}"
+
+- name: Deploy share README
+  ansible.windows.win_copy:
+    dest: "{{ deploy_share_path }}\\README.txt"
+    content: |
+      PurpleLab Systems - deployment share
+      ====================================
+      Unattend\   answer files for the workstation images (one per build)
+      Scripts\    first-logon and helpdesk scripts
+      Apps\       silent installers (see Apps\packages.txt)
+
+      Imaging is done from the USB stick; the stick reads this share.
+      Ask the helpdesk (GG_Helpdesk) before changing a build.
+
+- name: Package list
+  ansible.windows.win_copy:
+    dest: "{{ deploy_share_path }}\\Apps\\packages.txt"
+    content: |
+      7zip 24.08 x64          7z2408-x64.msi /qn
+      Firefox ESR 128         Firefox Setup 128esr.msi /qn
+      Notepad++ 8.7           npp.8.7.Installer.x64.exe /S
+      Office LTSC 2024        setup.exe /configure office-ltsc.xml
+
+- name: First-logon script (what the AutoLogon account does once)
+  ansible.windows.win_copy:
+    dest: "{{ deploy_share_path }}\\Scripts\\first-logon.ps1"
+    content: |
+      # Helpdesk first-logon setup for new workstations (runs once, as the
+      # AutoLogon technician account from the answer file).
+      # - maps the department drives
+      # - enables WinRM so the helpdesk can support the machine remotely
+      #   (technicians are in the local "Remote Management Users" group)
+      Enable-PSRemoting -Force -SkipNetworkProfileCheck
+      New-PSDrive -Name S -PSProvider FileSystem -Root \\FS01\Deploy -Persist -ErrorAction SilentlyContinue
+      Write-Host "First-logon setup done on $env:COMPUTERNAME"
+
+- name: Render the WS01 answer file template
+  ansible.windows.win_template:
+    src: WS01-unattend.xml.j2
+    dest: "{{ deploy_share_path }}\\Unattend\\WS01-unattend.xml"
+
+- name: Encode dortega's password the unattend way (base64 of UTF-16LE + "Password")
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $f = '{{ deploy_share_path }}\Unattend\WS01-unattend.xml'
+      $p = '{{ dortega_password }}'
+      $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($p + 'Password'))
+      $xml = Get-Content -LiteralPath $f -Raw
+      if ($xml -match '__PASSWORD_B64__') {
+          Set-Content -LiteralPath $f -Value ($xml -replace '__PASSWORD_B64__', $b64) -NoNewline -Encoding UTF8
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+  no_log: true
+
+- name: NTFS - every domain user may read the Deploy share (WEAKNESS)
+  ansible.windows.win_acl:
+    path: "{{ deploy_share_path }}"
+    user: "{{ domain_netbios }}\\Domain Users"
+    rights: ReadAndExecute
+    type: allow
+    state: present
+    inherit: ContainerInherit, ObjectInherit
+    propagation: 'None'
+
+- name: Publish the Deploy share (read for Domain Users, WEAKNESS)
+  ansible.windows.win_share:
+    name: "{{ deploy_share_name }}"
+    path: "{{ deploy_share_path }}"
+    description: "Systems - workstation deployment (answer files, scripts, installers)"
+    read: "{{ domain_netbios }}\\Domain Users"
+    full: "Administrators"
+    state: present
+
+- name: HostingBackups - protected folder, only the node account may write
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $dir = '{{ backups_share_path }}'
+      $who = '{{ domain_netbios }}\{{ backup_user }}'
+      & icacls.exe $dir /inheritance:r /grant:r "${who}:(OI)(CI)M" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "icacls failed on $dir" }
+      $Ansible.Changed = $false
+
+- name: Publish the HostingBackups share (WEB01 tenant archives)
+  ansible.windows.win_share:
+    name: "{{ backups_share_name }}"
+    path: "{{ backups_share_path }}"
+    description: "Tenant 0 hosting - WEB01 tenant backups"
+    change: "{{ domain_netbios }}\\{{ backup_user }}"
+    full: "Administrators"
+    state: present

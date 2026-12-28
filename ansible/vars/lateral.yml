@@ -1,0 +1,11 @@
+---
+# DIFFERENT password for adm-dortega (local admin of WS01/WS02, NOT a Domain Admin).
+# Set on the DC (role e10_admcred) and stored by WS01 as the logon password of a
+# disabled service, i.e. an LSA secret (role e10_lateral): it is the loot the
+# player recovers after escalating on WS01 and then reuses against WS02 (and for
+# AD CS in ampliado). It is DIFFERENT from the DA's (adm-lromero) on
+# purpose, so dumping it on WS01 does NOT hand out Domain Admin and short-circuit
+# E12/E13. The Vagrant run overrides it with a random per-lab value
+# (ptl_adm_dortega_password in ansible/deploy/inventory/group_vars/all.yml); the
+# fixed fallback only serves a playbook run on its own.
+adm_dortega_password: "{{ ptl_adm_dortega_password | default('Estac-Adm-2026!xZ') }}"

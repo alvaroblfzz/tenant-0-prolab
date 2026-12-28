@@ -1,0 +1,55 @@
+# Une al dominio los servidores miembro y los puestos de trabajo.
+# Pone el nombre (el del inventario en mayúsculas), la zona horaria y el DNS,
+# mete el equipo en su OU (Servidores o Estaciones) y da administración local
+# al grupo del dominio que toca (GG_Admins_Servidores o GG_Admins_Estaciones).
+# Requisitos: WinRM abierto en el equipo (en el lab lo deja hecho Vagrant) y
+# ad-estructura.yml lanzado (las OUs y los grupos tienen que existir).
+# Uso: ansible-playbook unir-dominio.yml --ask-vault-pass
+#      ansible-playbook unir-dominio.yml --ask-vault-pass --limit ws01   (solo una)
+- name: Unir servidores y puestos al dominio
+  hosts: servidores:estaciones
+  gather_facts: false
+  vars_files:
+    - vars/empresa.yml
+
+  tasks:
+    - name: Zona horaria de Madrid
+      ansible.windows.win_timezone:
+        timezone: Romance Standard Time
+
+    - name: Usar los dos controladores como DNS
+      ansible.windows.win_dns_client:
+        adapter_names: '*'
+        dns_servers:
+          - 10.10.10.10
+          - 10.10.10.11
+
+    - name: Poner el nombre y unir al dominio en su OU (reinicia)
+      microsoft.ad.membership:
+        hostname: "{{ inventory_hostname | upper }}"
+        dns_domain_name: "{{ dominio_fqdn }}"
+        domain_admin_user: "Administrator@{{ dominio_fqdn }}"
+        domain_admin_password: "{{ domain_admin_password }}"
+        domain_ou_path: "OU={{ ou_equipo }},OU=Equipos,{{ raiz_dn }}"
+        state: domain
+        reboot: true
+        # El primer arranque tras unirse puede pasar de los 10 min por defecto en
+        # un host lento (VirtualBox anidado); mismo margen que el reboot de site.yml.
+        reboot_timeout: 1800
+
+    # El grupo se llama "Administrators" o "Administradores" según el idioma
+    # de Windows, pero su SID (S-1-5-32-544) es el mismo en todos.
+    - name: Averiguar el nombre del grupo local de administradores
+      ansible.windows.win_powershell:
+        script: |
+          $Ansible.Changed = $false
+          $sid = [Security.Principal.SecurityIdentifier]'S-1-5-32-544'
+          $Ansible.Result = $sid.Translate([Security.Principal.NTAccount]).Value.Split('\')[-1]
+      register: admins_locales
+
+    - name: Dar administración local al grupo del dominio que toca
+      ansible.windows.win_group_membership:
+        name: "{{ admins_locales.result }}"
+        members:
+          - "CORP\\{{ grupo_admins_locales }}"
+        state: present

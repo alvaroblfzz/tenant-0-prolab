@@ -1,0 +1,79 @@
+name: linux-vms
+
+# Boots the lab's two Linux VMs (GW01 and WEB01) for real on VirtualBox, with one of the
+# two Ubuntu boxes, and configures them with the lab's own playbooks. It takes a while, so it
+# only runs when this file changes or by hand (Actions > linux-vms > Run workflow).
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/linux-vms.yml"
+  workflow_dispatch:
+    inputs:
+      box:
+        description: "Ubuntu box"
+        type: choice
+        options: [gusztavvargadr, bento]
+
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PTL_LINUX_BOX: ${{ inputs.box || 'gusztavvargadr' }}
+      # The runner is a virtual machine itself, like a PC with Hyper-V on, so one CPU per VM as
+      # the Vagrantfile does there. With two, VirtualBox's UEFI can hang for good while it wakes
+      # the second one, before the system loads (VirtualBox issues 643 and 949).
+      PTL_CPUS: 1
+      # A VM answers within two minutes here. Now and then one stays stuck while it boots,
+      # so the boots below wait five minutes and then try once more.
+      PTL_BOOT_TIMEOUT: 300
+      ANSIBLE: cd /vagrant && ANSIBLE_CONFIG=ansible.cfg ANSIBLE_HOST_KEY_CHECKING=False
+    steps:
+      - uses: actions/checkout@v4
+      - name: Computer
+        run: |
+          nproc; free -m; df -h /; uname -r
+          sudo modprobe -r kvm_amd kvm_intel kvm || true   # VirtualBox needs the CPU's VT-x for itself
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet   # room for the VMs' disks: they left 300 MB
+          df -h / | tail -1
+      - name: lab.sh setup
+        run: ./lab.sh setup
+      - name: Boot WEB01 and GW01
+        run: |
+          # Only the boot is tried twice. The controller's setup runs once: if it fails, that is a result.
+          boot() { vagrant up "$1" --no-provision || { vagrant halt --force "$1"; vagrant up "$1" --no-provision; }; }
+          boot web01
+          boot gw01
+          vagrant provision gw01 --provision-with controller
+          vagrant box list
+      - name: Names, addresses and the shared folder
+        run: |
+          for vm in gw01 web01; do vagrant ssh $vm -c 'hostname; . /etc/os-release; echo "$PRETTY_NAME"; ip -br -4 addr; df -h / | tail -1'; done
+          vagrant ssh gw01 -c "ping -c 2 10.10.50.10 && test -f /vagrant/Vagrantfile"
+          vagrant ssh gw01 -c "$ANSIBLE ansible -i ansible/deploy/inventory/vagrant.yml web01,gw01 -m ping"
+      - name: Configure both with the lab's playbook
+        run: vagrant ssh gw01 -c "$ANSIBLE ansible-playbook -i ansible/deploy/inventory/vagrant.yml ansible/deploy/site.yml --limit web01,gw01 -e profile=lite"
+      - name: The lab's Linux half works, also after a restart
+        run: |
+          check() {
+            vagrant ssh web01 -c 'test "$(sudo docker ps -q | wc -l)" = 7 && sudo sshd -T | grep -x "passwordauthentication no"'
+            vagrant ssh gw01 -c 'sudo sshd -T | grep -x "passwordauthentication no" && sudo nft list tables | grep "inet filter"'
+            curl -fsS --retry 20 --retry-all-errors --retry-delay 3 -o /dev/null -w "scoreboard %{http_code}\n" http://127.0.0.1:8090/
+            # The bare IP redirects to the provider's site, and each site answers by its name.
+            vagrant ssh gw01 -c 'for n in "" $(sed -n "s/^ *server_name \([a-z0-9.-]*\);.*/\1/p" /vagrant/web/proxy/default.conf); do
+              curl -sS --retry 20 --retry-all-errors --retry-delay 3 -H "Host: ${n:-10.50.0.1}" -o /dev/null -w "${n:-bare IP} %{http_code} %{redirect_url}\n" http://10.10.50.10/; done' | tr -d '\r' | tee sites.txt
+            grep -x "bare IP 302 http://tenant0.lab/" sites.txt
+            test "$(grep -c ' 200 $' sites.txt)" = 4
+          }
+          check
+          boot() { vagrant up "$1" --no-provision || { vagrant halt --force "$1"; vagrant up "$1" --no-provision; }; }
+          vagrant halt web01 gw01
+          boot web01
+          boot gw01
+          sleep 20
+          check
+      - name: What was on the screen
+        if: failure()
+        run: |
+          free -m; df -h /; VBoxManage list runningvms || true
+          for f in ~/VirtualBox\ VMs/*/Logs/VBox.log; do echo "== $f"; tail -30 "$f"; done

@@ -1,0 +1,15 @@
+[Unit]
+Description=PurpleLab static routes to the lab subnets via GW01
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# The script retries until GW01 is on-link, so a slow boot (where the lab NIC is
+# not up yet when this unit starts) still gets the routes instead of failing once
+# and leaving them unset. Routes live in the script, not here.
+ExecStart=/usr/local/sbin/ptl-lab-routes.sh
+
+[Install]
+WantedBy=multi-user.target

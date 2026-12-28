@@ -1,0 +1,83 @@
+# Datos de la empresa ficticia que vive en el dominio.
+# La empresa es española y su directorio también: las OUs, los cargos y las
+# descripciones van en español, que es lo que el jugador se encuentra al enumerar.
+# Una descripción la lee el jugador: nada de notas del autor en ellas.
+# ad-estructura.yml lee este archivo: para dar de alta a alguien o crear
+# un departamento, se añade aquí y se vuelve a lanzar el playbook.
+# Todas las personas son inventadas.
+
+dominio_fqdn: corp.purplelab.internal
+dominio_dn: "DC=corp,DC=purplelab,DC=internal"
+empresa_nombre: PurpleLab
+empresa_ou: PurpleLab
+raiz_dn: "OU={{ empresa_ou }},{{ dominio_dn }}"
+
+# OUs que cuelgan de OU=PurpleLab
+ous_principales:
+  - nombre: Usuarios
+    descripcion: "Cuentas del día a día, una OU por departamento"
+  - nombre: Admins
+    descripcion: "Cuentas privilegiadas, separadas de las del día a día"
+  - nombre: Servicios
+    descripcion: "Cuentas que usan las aplicaciones (backups, inventario, Squid...)"
+  - nombre: Grupos
+    descripcion: "Grupos de seguridad"
+  - nombre: Equipos
+    descripcion: "Servidores y puestos unidos al dominio"
+
+# OUs dentro de OU=Equipos
+ous_equipos:
+  - Servidores
+  - Estaciones
+
+# Departamentos: nombre de la OU (sin tildes) y nombre visible.
+# Cada uno tiene su OU en Usuarios y su grupo GG_<OU>.
+departamentos:
+  Direccion: "Dirección"
+  IT: "Informática"
+  RRHH: "Recursos Humanos"
+  Finanzas: "Finanzas"
+  Ventas: "Ventas"
+
+# Grupos de funciones (además de los de departamento)
+grupos_funcion:
+  - nombre: GG_Helpdesk
+    descripcion: "Soporte de primer nivel a los puestos"
+  - nombre: GG_Admins_Servidores
+    descripcion: "Administradores locales de los servidores miembro"
+  - nombre: GG_Admins_Estaciones
+    descripcion: "Administradores locales de los puestos WS01/WS02"
+  - nombre: GG_DirSync_Admins
+    descripcion: "Instalación del conector de sincronización de directorio (delegado en la raíz del dominio)"
+
+# Empleados. dep = clave de departamentos. grupos = grupos extra.
+usuarios:
+  - { sam: mgil,     nombre: Marta,  apellido: Gil,     dep: Direccion, puesto: "Directora general" }
+  - { sam: lromero,  nombre: Laura,  apellido: Romero,  dep: IT,        puesto: "Administradora de sistemas" }
+  - { sam: dortega,  nombre: David,  apellido: Ortega,  dep: IT,        puesto: "Técnico de soporte", grupos: [GG_Helpdesk] }
+  - { sam: cruiz,    nombre: Carmen, apellido: Ruiz,    dep: RRHH,      puesto: "Responsable de RRHH" }
+  - { sam: pserrano, nombre: Pablo,  apellido: Serrano, dep: RRHH,      puesto: "Técnico de RRHH" }
+  - { sam: jmolina,  nombre: Javier, apellido: Molina,  dep: Finanzas,  puesto: "Director financiero" }
+  - { sam: ecastro,  nombre: Elena,  apellido: Castro,  dep: Finanzas,  puesto: "Contable" }
+  - { sam: svidal,   nombre: Sergio, apellido: Vidal,   dep: Ventas,    puesto: "Director comercial" }
+  - { sam: lherrera, nombre: Lucía,  apellido: Herrera, dep: Ventas,    puesto: "Comercial" }
+  - { sam: aprieto,  nombre: Andrés, apellido: Prieto,  dep: Ventas,    puesto: "Comercial" }
+
+# Cuentas de administración: la persona de IT usa su cuenta normal para el
+# correo y la web, y esta solo para administrar (separación de privilegios).
+admins:
+  - { sam: adm-lromero, nombre: Laura, apellido: Romero, grupos: ["Domain Admins"] }
+  - { sam: adm-dortega, nombre: David, apellido: Ortega, grupos: [GG_Admins_Estaciones] }
+
+# Cuentas de servicio: la contraseña no caduca y el usuario no puede cambiarla.
+servicios:
+  - { sam: svc-backup, descripcion: "Veeam: copias de seguridad" }
+  - { sam: svc-squid,  descripcion: "Squid: autenticación del proxy contra el dominio" }
+  - { sam: svc-ldapro, descripcion: "Bind LDAP de solo lectura para las aplicaciones" }
+  # Cadena AD del CTF (rediseño 2026-12-19). svc-webbackup: la cuenta con la que
+  # WEB01 sube las copias de los tenants a FS01 (se filtra en /root de WEB01, obj-05).
+  # svc-inventory: agente de inventario de puestos; WS01 la guarda como secreto LSA
+  # (obj-09) y tiene GenericWrite sobre svc-filesync (lo pone el rol e17_targeted_roast,
+  # que también crea svc-filesync con su contraseña débil).
+  - { sam: svc-webbackup, descripcion: "Hosting: sube las copias de los tenants de WEB01 al servidor de ficheros" }
+  - { sam: svc-inventory, descripcion: "Inventario de puestos (agente en las estaciones)" }

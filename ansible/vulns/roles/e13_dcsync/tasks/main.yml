@@ -1,0 +1,48 @@
+---
+# E13 (obj-12) — DCSync. T1003.006 (and T1003.003 for the NTDS.dit route).
+# DCSync is not a separately planted right: once the player controls the domain
+# (S4U delegation, the SeBackup route or AD CS ESC1 in ampliado) they hold or can
+# obtain replication rights. What this role plants is the PROOF bound to the
+# technique: a disabled, retired service account with reversible password
+# encryption whose password is the flag. AD stores it in cleartext inside
+# supplementalCredentials, which no LDAP read returns; replication (DCSync) or an
+# offline NTDS.dit dump does. Being Domain Admin and browsing files is not enough.
+# Mitigation: never enable reversible encryption, delete retired accounts,
+# restrict and monitor replication (4662 with the replication GUIDs from a non-DC).
+#
+# Runs on DC01 with the local AD cmdlets.
+
+- name: Create the retired directory-sync account (obj-12 decoy, if missing)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $u = '{{ e13_decoy_user }}'
+      $sec = ConvertTo-SecureString '{{ flag_e13 }}' -AsPlainText -Force
+      if (-not (Get-ADUser -Filter "SamAccountName -eq '$u'" -ErrorAction SilentlyContinue)) {
+          New-ADUser -Name '{{ e13_decoy_name }}' -SamAccountName $u `
+              -UserPrincipalName "$u@{{ dominio_fqdn | default('corp.purplelab.internal') }}" `
+              -Path "OU=Servicios,{{ raiz_dn }}" `
+              -Description '{{ e13_decoy_description }}' `
+              -AccountPassword $sec -Enabled $false -PasswordNeverExpires $true
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+  no_log: true
+
+- name: Store its password with reversible encryption, the flag being the password (WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $u = '{{ e13_decoy_user }}'
+      Set-ADUser -Identity $u -AllowReversiblePasswordEncryption $true -Enabled $false
+      # The cleartext copy is written when the password is SET while the flag is
+      # on, so reset it every run (the flag changes per deployment).
+      Set-ADAccountPassword -Identity $u -Reset -NewPassword (ConvertTo-SecureString '{{ flag_e13 }}' -AsPlainText -Force)
+      $Ansible.Changed = $true
+  no_log: true
+
+- name: Remove the retired DA-readable flag file (obj-12 is bound to DCSync)
+  ansible.windows.win_file:
+    path: "{{ e13_retired_file }}"
+    state: absent

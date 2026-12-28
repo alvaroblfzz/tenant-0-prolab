@@ -1,0 +1,15 @@
+{
+  "obj-01": "TENANT0{dev-bank-grafana}",
+  "obj-02": "TENANT0{dev-health-idor}",
+  "obj-03": "TENANT0{dev-ot-foothold-rce}",
+  "obj-04": "TENANT0{dev-xtenant}",
+  "obj-05": "TENANT0{dev-web01_root}",
+  "obj-06": "TENANT0{dev-fs01_share}",
+  "obj-07": "TENANT0{dev-ws01_foothold}",
+  "obj-08": "TENANT0{dev-e09_runas}",
+  "obj-09": "TENANT0{dev-ws01_system}",
+  "obj-10": "TENANT0{dev-fs01_admin}",
+  "obj-11": "TENANT0{dev-dc01_addself}",
+  "obj-12": "TENANT0{dev-e13_dcsync}",
+  "obj-13": "TENANT0{dev-e14_persistencia}"
+}

@@ -1,0 +1,22 @@
+# Known failure signatures, shared by lab.sh and lab.ps1 (diagnose).
+# Columns (TAB-separated): regex	what happened	fix 1|fix 2|...
+E_ACCESSDENIED|object functionality is limited	VirtualBox has a broken (<inaccessible>) VM and Vagrant trips over it	Run: lab check  (it names the broken VM)|Remove it from the VirtualBox list (right click > Remove > Remove only): its files are kept|Then run: lab up
+Failed to connect the Vagrant VMware Utility|utility(\s+|[^.]*)service key file|Vagrant VMware Utility service	The Vagrant VMware Utility (the service Vagrant uses to drive VMware) is missing or stopped	Run: lab setup vmware|Installed already? Start its service as administrator: VagrantVMware (Linux: vagrant-vmware-utility)
+provider 'vmware_desktop' could not be found	The Vagrant plugin for VMware is not installed	Run: lab setup vmware
+Virtualized (Intel VT-x/EPT|AMD-V/RVI) is not supported	VMware could not start a VM that asks for nested virtualization	The lab turns it off: make sure you run its own Vagrantfile, unmodified|Then: lab up
+Vagrant failed to apply the requested port forward	VMware did not accept a port forward	The lab forwards no ports on VMware: check that you have the latest copy of it|Restart the "VMware NAT Service" and run: lab up
+Timed out while waiting for the machine to boot	A VM did not finish booting in time	Run: lab check|Very slow PC? Give boot more time: set PTL_BOOT_TIMEOUT=2700 and run: lab up|If it keeps happening on the same VM: vagrant destroy -f <vm>, then lab up
+guest machine entered an invalid state|VM .* is in the 'aborted' state|Guru Meditation	A VM crashed while starting	Close other virtualization software (Hyper-V VMs, Android emulators, the other of VirtualBox/VMware)|Then: lab up
+VT-x is not available|AMD-V is disabled|VERR_VMX_NO_VMX|VERR_SVM_DISABLED	Hardware virtualization is off	Enable Intel VT-x or AMD-V (SVM) in the BIOS/UEFI, then: lab up
+not enough free space|No space left on device|VERR_DISK_FULL	The disk is full	Free space (lab check says how much is needed), then: lab up
+Could not resolve host|Failed to connect to vagrantcloud|An error occurred while downloading the remote file	A download failed (Internet connection)	Check your Internet connection and run: lab up  (downloads resume)
+RECORD_LAYER_FAILURE|port=55985	Ansible reached a Windows VM with the wrong settings (lab variables not loaded)	Make sure you run the lab from its own folder, unmodified|Then: lab provision
+user name or password is incorrect	A Windows VM could not join the domain	Run: lab verify  (checks the domain DNS)|Then: lab provision
+HTTP Error 403	A download was refused (403): a package or image URL moved	Re-run later; if it persists, check the URL in the failing task
+Service Unavailable|HTTP Code: 50[0-9]|PyPI did not deliver Ansible	A download site did not answer: it is temporary	Run the same command again in a few minutes: finished steps are skipped
+could not be resolved|Temporary failure in name resolution	A VM could not resolve an Internet name (temporary DNS hiccup)	Just run the same command again
+winrm or requests is not installed|No module named 'winrm'	The Ansible controller inside GW01 is incomplete	Run: lab provision  (reinstalls it)
+Permission denied \(publickey	The controller (GW01) has an old SSH key for a VM that was re-created	Run: lab provision  (refreshes the keys, then configures again)
+Ansible failed to complete successfully|failed=[1-9]|unreachable=[1-9]	The lab configuration (Ansible) stopped on an error	The first "fatal:" line above says where|Most failures are temporary: run lab provision|If it fails again in the same place: lab diagnose <log> and open an issue with the log
+UNREACHABLE.*(No route to host|Max retries exceeded|timed out)	A Windows VM stopped answering (with Hyper-V active a VM can hang from the inside while VirtualBox still says it is running)	Open logs\watchdog-*.log: a line with RESET means the VM was restarted for you, so run: lab provision|No watchdog log? Run lab watch in a second window and then: lab provision|Otherwise reset the VM by hand (VirtualBox > Machine > Reset), wait 5 minutes and run: lab provision
+error occurred while downloading the remote file|requested URL returned error: 404	A base box could not be downloaded (the published version is broken or the network failed)	This lab pins box versions that are known to work: make sure you use the latest lab files|Or add the box by hand, e.g.: vagrant box add gusztavvargadr/windows-server --box-version 2601.0.0 --provider virtualbox|Then run: lab up

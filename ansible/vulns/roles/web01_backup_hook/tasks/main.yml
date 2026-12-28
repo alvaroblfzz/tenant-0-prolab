@@ -1,0 +1,84 @@
+---
+# obj-05 — Root on WEB01 through a tenant backup hook (T1053.003 / T1611) and the
+# node's domain backup account (T1552.001). INTENTIONAL WEAKNESS.
+#
+# Each managed tenant has a "backup hooks" folder that lives on the HOST and is
+# bind-mounted into its container (web/docker-compose.yml: aether ->
+# /opt/ptl-hosting/hooks), writable by the tenant's web user (www-data, uid 33) so
+# tenants can customise pre-backup.sh. The node's backup job runs every tenant's
+# hook AS ROOT on the host every couple of minutes. From the obj-03 foothold
+# (www-data in the Aether container) the player edits pre-backup.sh and gets code
+# execution as root on WEB01 = the flag in /root plus /root/.smbcredentials, the
+# DOMAIN account (CORP\svc-webbackup) the job uses to ship the archives to FS01.
+# That credential is the player's way into the domain (obj-06 onwards).
+#
+# The container does NOT have the Docker socket; this hook is the only escape.
+# Mitigation: run tenant hooks inside the tenant's own container or as an
+# unprivileged user, never execute tenant-writable files as root, and use a gMSA
+# or a write-only drop for backups instead of a password in a root-owned file.
+
+- name: Install the SMB client the backup job uses
+  ansible.builtin.apt:
+    name: smbclient
+    state: present
+    update_cache: true
+
+- name: Retire the old docker-group weakness (www-data out of the docker group)
+  ansible.builtin.command:
+    cmd: gpasswd -d www-data docker
+  register: _gpasswd
+  changed_when: _gpasswd.rc == 0
+  failed_when: false
+
+- name: Remove the retired root flag file of the old build
+  ansible.builtin.file:
+    path: /root/flag_e04.txt
+    state: absent
+
+- name: Tenant hook folders belong to the tenant's web user (WEAKNESS)
+  ansible.builtin.file:
+    path: "{{ backup_hooks_dir }}"
+    state: directory
+    owner: "{{ backup_tenant_uid }}"
+    group: "{{ backup_tenant_uid }}"
+    recurse: true
+
+- name: The node's backup credential (root-only, the domain foothold)
+  ansible.builtin.copy:
+    dest: /root/.smbcredentials
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      username={{ backup_user }}
+      password={{ backup_password }}
+      domain={{ backup_domain }}
+  no_log: true
+
+- name: Install the tenant backup job
+  ansible.builtin.template:
+    src: ptl-tenant-backup.sh.j2
+    dest: "{{ backup_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Schedule the tenant backup job as root (runs the tenant hooks)
+  ansible.builtin.copy:
+    dest: /etc/cron.d/ptl-tenant-backup
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Tenant 0 Managed Hosting - tenant backups (maintenance mode: every {{ backup_schedule_minutes }} min)
+      SHELL=/bin/bash
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      */{{ backup_schedule_minutes }} * * * * root {{ backup_script }}
+
+- name: Leave the obj-05 flag (root only)
+  ansible.builtin.copy:
+    dest: "{{ flag_web01_file }}"
+    content: "{{ flag_web01 }}\n"
+    owner: root
+    group: root
+    mode: "0400"

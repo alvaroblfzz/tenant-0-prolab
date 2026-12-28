@@ -1,0 +1,15 @@
+---
+# E11 loot (furthest workstation: WS02 in ampliado, WS01 in lite): a DISABLED
+# "deploy agent" service is configured to log on as svc-deploy, so Windows keeps
+# its password as the LSA secret _SC_<service>. After SYSTEM / local admin on that
+# workstation (WS02 in ampliado: local admin with adm-dortega) the
+# player dumps the LSA secrets (secretsdump / mimikatz lsadump::secrets) and uses
+# svc-deploy for the S4U delegation (role e11_delegacion) and its GenericAll over
+# pserrano (role e08_sebackup).
+deploy_loot_service_name: PurpleLabDeployAgent
+deploy_loot_service_display: "PurpleLab Deploy Agent"
+deploy_loot_service_binpath: 'C:\PurpleLab\svc\deploy-agent.exe'
+svc_deploy_member: 'CORP\svc-deploy'
+# Older builds stored the credential in a scheduled task (Credential Manager, not
+# the LSA); a re-provision removes it so only the service secret remains.
+deploy_loot_retired_task: PurpleLab-Deploy

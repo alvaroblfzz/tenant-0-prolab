@@ -1,0 +1,40 @@
+---
+# Shared by windows_member.yml / windows_domain.yml. Inputs:
+#   mgmt_rotate_body : PowerShell that rotates the accounts; the literal __PW__ is
+#                      replaced by mgmt_new_password on the host.
+#   mgmt_new_password: the domain management password (DC01) or the member's own
+#                      local one (.vagrant/ptl/mgmt-password-<vm>).
+# Schedules the rotation as SYSTEM a few seconds out (so this WinRM call returns
+# while the old password still works), waits until the host accepts the new
+# password, and only then writes the hardened-<vm> marker the next runs rely on.
+- name: Schedule the management-account rotation (runs as SYSTEM)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $body = @'
+      {{ mgmt_rotate_body }}
+      Unregister-ScheduledTask -TaskName 'PTL-RotateMgmt' -Confirm:$false -ErrorAction SilentlyContinue
+      '@
+      $body = $body.Replace('__PW__', '{{ mgmt_new_password }}')
+      $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($body))
+      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $enc"
+      $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddSeconds({{ mgmt_rotate_delay }})
+      $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
+      Register-ScheduledTask -TaskName 'PTL-RotateMgmt' -Action $action -Trigger $trigger `
+        -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+      $Ansible.Changed = $true
+  no_log: true
+
+- name: Wait until the host accepts the lab management password
+  ansible.builtin.wait_for_connection:
+    delay: "{{ mgmt_rotate_delay | int + 10 }}"
+    timeout: "{{ mgmt_reconnect_timeout }}"
+  vars:
+    ansible_password: "{{ mgmt_new_password }}"
+
+- name: Record that this VM now uses the lab management password
+  ansible.builtin.copy:
+    dest: "{{ ptl_secret_dir }}/hardened-{{ inventory_hostname }}"
+    content: "management logins rotated by mgmt_hardening\n"
+    mode: "0644"
+  delegate_to: localhost

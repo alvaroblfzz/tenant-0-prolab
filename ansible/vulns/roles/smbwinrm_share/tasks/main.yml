@@ -1,0 +1,44 @@
+---
+# DC01 side of the WS01 foothold (obj-07). T1021.006 (WinRM).
+# dortega (helpdesk technician, NOT an admin) is in WS01's Remote Management Users
+# (role smbwinrm_access). Its AD password is set here and leaks ONLY in the AutoLogon
+# block of the WS01 answer file on FS01's Deploy share (obj-06, role
+# fs01_deploy_share), so that share is the one door to WS01.
+# Older builds kept a "Systems" recon share and a Finance$ share on the DC: both are
+# retired here (the DC is not a file server any more; FS01 is).
+#
+# Runs on DC01 with the local AD cmdlets (no double hop).
+
+- name: Set dortega's AD password (the value in FS01's unattend.xml)
+  ansible.windows.win_powershell:
+    script: |
+      $u = '{{ dortega_user }}'
+      $p = '{{ dortega_password }}'
+      Import-Module ActiveDirectory
+      Set-ADAccountPassword -Identity $u -Reset -NewPassword (ConvertTo-SecureString $p -AsPlainText -Force)
+      Set-ADUser -Identity $u -PasswordNeverExpires $true
+      $Ansible.Changed = $true
+  no_log: true
+
+- name: Retire the old "Systems" recon share (FS01 is the file server now)
+  ansible.windows.win_share:
+    name: "{{ smb_share_name }}"
+    state: absent
+
+- name: Retire the old "Systems" folder
+  ansible.windows.win_file:
+    path: "{{ smb_share_path }}"
+    state: absent
+
+# Reprovisioned labs: the runas loot (obj-08) lives on WS01, where only runas as
+# jmolina reads it. Drop the old share so SMB with the leaked credential does not
+# skip the runas step.
+- name: Remove the retired Finance share (runas loot lives on WS01)
+  ansible.windows.win_share:
+    name: "{{ retired_finance_share }}"
+    state: absent
+
+- name: Remove the retired Finance folder
+  ansible.windows.win_file:
+    path: "{{ retired_finance_path }}"
+    state: absent

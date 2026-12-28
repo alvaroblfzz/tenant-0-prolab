@@ -1,0 +1,12 @@
+---
+# Where the Vagrantfile keeps the per-lab management password and the per-VM
+# "hardened" markers (the repo's .vagrant/, git-ignored, synced into GW01 only).
+# group_vars/all.yml sets the same value for the whole deploy.
+ptl_secret_dir: "/vagrant/.vagrant/ptl"
+
+# Seconds between scheduling the rotation and running it, so the WinRM call that
+# schedules it returns before the password it authenticated with stops working.
+mgmt_rotate_delay: 20
+
+# How long to wait for the host to accept the new password before failing.
+mgmt_reconnect_timeout: 300

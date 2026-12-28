@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Tenant 0, a ProLab: own every machine and capture every flag, from a client website on shared hosting to the provider's domain.">
+  <title>Tenant 0 · Scoreboard</title>
+
+  <!-- Apply the saved theme before painting, to avoid a flash on load. -->
+  <script>
+    try {
+      var temaGuardado = localStorage.getItem('purplelab-tema');
+      if (temaGuardado === 'light' || temaGuardado === 'dark') {
+        document.documentElement.dataset.theme = temaGuardado;
+      }
+    } catch (e) { /* storage unavailable: fall back to the system theme */ }
+  </script>
+
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+
+  <!-- Reusable icons -->
+  <svg class="sprite" aria-hidden="true" focusable="false" width="0" height="0">
+    <symbol id="ico-pendiente" viewBox="0 0 20 20">
+      <circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    </symbol>
+    <symbol id="ico-conseguida" viewBox="0 0 20 20">
+      <circle cx="10" cy="10" r="8" fill="currentColor"/>
+      <path d="M6.3 10.4l2.5 2.5 4.9-5.4" fill="none" stroke="var(--icono-contraste, #fff)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ico-error" viewBox="0 0 20 20">
+      <circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M7.4 7.4l5.2 5.2M12.6 7.4l-5.2 5.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ico-info" viewBox="0 0 20 20">
+      <circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M10 9.2v4.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="10" cy="6.6" r="0.95" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-linux" viewBox="0 0 20 20">
+      <rect x="2.75" y="3.25" width="14.5" height="13.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M6 8l2.5 2.25L6 12.5M10.25 13h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ico-windows" viewBox="0 0 20 20">
+      <path d="M3 4.6l5.9-.85v5.7H3zM9.9 3.6L17 2.6v6.85H9.9zM3 10.5h5.9v5.7L3 15.4zM9.9 10.5H17v6.9l-7.1-1z" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-flecha" viewBox="0 0 20 20">
+      <path d="M5.5 7.75L10 12.25l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </svg>
+
+  <a class="saltar" href="#contenido">Skip to content</a>
+
+  <header class="cabecera">
+    <div class="contenedor cabecera__fila">
+
+      <div class="marca">
+        <!-- Tenant 0 mark: a slashed zero in a rounded square. -->
+        <svg class="marca__logo" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="1.75" y="1.75" width="20.5" height="20.5" rx="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <ellipse cx="12" cy="12" rx="4.3" ry="6.1" fill="none" stroke="currentColor" stroke-width="1.9"/>
+          <path d="M8.8 16.9L15.2 7.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <div class="marca__texto">
+          <h1 class="marca__nombre">Tenant 0</h1>
+          <p class="marca__subtitulo">ProLab · from a client website to the provider’s domain</p>
+        </div>
+      </div>
+
+      <!-- The theme switch needs JS; script.js reveals it on load. -->
+      <button type="button" class="tema" id="tema" role="switch" aria-checked="false" hidden>
+        <span class="tema__pista" aria-hidden="true"><span class="tema__mando"></span></span>
+        <span class="tema__texto">Dark theme</span>
+      </button>
+
+      <div class="progreso">
+        <p class="progreso__texto"><span id="maquinas-num">0</span> / 8 machines</p>
+        <p class="progreso__texto"><span id="progreso-num">0</span> / 13 flags</p>
+        <div class="progreso__barra" id="progreso-barra" role="progressbar"
+             aria-label="Challenge progress"
+             aria-valuemin="0" aria-valuemax="13" aria-valuenow="0"
+             aria-valuetext="0 of 13 flags">
+          <span class="progreso__relleno" id="progreso-relleno"></span>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <main class="contenedor" id="contenido" tabindex="-1">
+
+    <!-- Flag submission -->
+    <section class="envio" aria-labelledby="envio-titulo">
+      <h2 class="envio__titulo" id="envio-titulo">Submit a flag</h2>
+
+      <form class="envio__form" id="envio-form" novalidate>
+        <label class="envio__etiqueta" for="flag">Flag</label>
+        <div class="envio__campos">
+          <input class="envio__input" type="text" id="flag" name="flag"
+                 placeholder="TENANT0{...}"
+                 autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                 aria-describedby="envio-ayuda">
+          <button class="boton boton--primario" type="submit">Submit</button>
+        </div>
+        <p class="envio__ayuda" id="envio-ayuda">
+          Paste the flag exactly as you find it, in the <code>TENANT0{...}</code> format.
+        </p>
+      </form>
+
+      <!-- Live region always present; the inner message starts hidden. -->
+      <div class="envio__region" role="status" aria-live="polite">
+        <p class="aviso" id="envio-estado" hidden>
+          <svg class="aviso__icono" aria-hidden="true" focusable="false"><use id="envio-estado-icono" href="#ico-info"/></svg>
+          <span id="envio-estado-texto"></span>
+        </p>
+      </div>
+    </section>
+
+    <!-- prolab:machines:start (generated by tools/prolab/build.py; edit tools/prolab/machines.yml) -->
+    <section class="maquinas" aria-labelledby="maquinas-titulo">
+      <div class="objetivos__cabecera">
+        <h2 class="objetivos__titulo" id="maquinas-titulo">Machines</h2>
+        <p class="objetivos__resumen">8 machines across 4 networks. A machine is owned when all its flags are in.</p>
+      </div>
+      <ol class="maquinas__lista">
+          <li class="maquina" id="m-kc-dash01" data-estado="pendiente" data-objetivos="obj-01">
+            <svg class="maquina__so" aria-hidden="true" focusable="false"><use href="#ico-linux"/></svg>
+            <div class="maquina__cuerpo">
+              <h3 class="maquina__nombre">KC-DASH01</h3>
+              <p class="maquina__meta">Linux · Hosting</p>
+            </div>
+            <p class="maquina__flags"><span class="maquina__hechas">0</span>/1<span class="oculto-visual"> flags</span></p>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+          </li>
+          <li class="maquina" id="m-ms-portal01" data-estado="pendiente" data-objetivos="obj-02">
+            <svg class="maquina__so" aria-hidden="true" focusable="false"><use href="#ico-linux"/></svg>
+            <div class="maquina__cuerpo">
+              <h3 class="maquina__nombre">MS-PORTAL01</h3>
+              <p class="maquina__meta">Linux · Hosting</p>
+            </div>
+            <p class="maquina__flags"><span class="maquina__hechas">0</span>/1<span class="oculto-visual"> flags</span></p>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+          </li>
+          <li class="maquina" id="m-ae-ops01" data-estado="pendiente" data-objetivos="obj-03">
+            <svg class="maquina__so" aria-hidden="true" focusable="false"><use href="#ico-linux"/></svg>
+            <div class="maquina__cuerpo">
+              <h3 class="maquina__nombre">AE-OPS01</h3>
+              <p class="maquina__meta">Linux · Hosting</p>
+            </div>
+            <p class="maquina__flags"><span class="maquina__hechas">0</span>/1<span class="oculto-visual"> flags</span></p>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+          </li>
+          <li class="maquina" id="m-ms-db01" data-estado="pendiente" data-objetivos="obj-04">
+            <svg class="maquina__so" aria-hidden="true" focusable="false"><use href="#ico-linux"/></svg>
+            <div class="maquina__cuerpo">
+              <h3 class="maquina__nombre">MS-DB01</h3>
+              <p class="maquina__meta">Linux · Hosting</p>
+            </div>
+            <p class="maquina__flags"><span class="maquina__hechas">0</span>/1<span class="oculto-visual"> flags</span></p>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+          </li>
+          <li class="maquina" id="m-web01" data-estado="pendiente" data-objetivos="obj-05">
+            <svg class="maquina__so" aria-hidden="true" focusable="false"><use href="#ico-linux"/></svg>
+            <div class="maquina__cuerpo">
+              <h3 class="maquina__nombre">WEB01</h3>
+              <p class="maquina__meta">Linux · DMZ</p>
+            </div>
+            <p class="maquina__flags"><span class="maquina__hechas">0</span>/1<span class="oculto-visual"> flags</span></p>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+          </li>
+          <li class="maquina" id="m-fs01" data-estado="pendiente" data-objetivos="obj-06 obj-10">
+            <svg class="maquina__so" aria-hidden="true" focusable="false"><use href="#ico-windows"/></svg>
+            <div class="maquina__cuerpo">
+              <h3 class="maquina__nombre">FS01</h3>
+              <p class="maquina__meta">Windows · Servers</p>
+            </div>
+            <p class="maquina__flags"><span class="maquina__hechas">0</span>/2<span class="oculto-visual"> flags</span></p>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+          </li>
+          <li class="maquina" id="m-ws01" data-estado="pendiente" data-objetivos="obj-07 obj-08 obj-09">
+            <svg class="maquina__so" aria-hidden="true" focusable="false"><use href="#ico-windows"/></svg>
+            <div class="maquina__cuerpo">
+              <h3 class="maquina__nombre">WS01</h3>
+              <p class="maquina__meta">Windows · Users</p>
+            </div>
+            <p class="maquina__flags"><span class="maquina__hechas">0</span>/3<span class="oculto-visual"> flags</span></p>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+          </li>
+          <li class="maquina" id="m-dc01" data-estado="pendiente" data-objetivos="obj-11 obj-12 obj-13">
+            <svg class="maquina__so" aria-hidden="true" focusable="false"><use href="#ico-windows"/></svg>
+            <div class="maquina__cuerpo">
+              <h3 class="maquina__nombre">DC01</h3>
+              <p class="maquina__meta">Windows · Servers</p>
+            </div>
+            <p class="maquina__flags"><span class="maquina__hechas">0</span>/3<span class="oculto-visual"> flags</span></p>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+          </li>
+      </ol>
+    </section>
+    <!-- prolab:machines:end -->
+
+    <!-- Objectives -->
+    <section class="objetivos" aria-labelledby="objetivos-titulo">
+      <div class="objetivos__cabecera">
+        <h2 class="objetivos__titulo" id="objetivos-titulo">Objectives</h2>
+        <p class="objetivos__resumen">13 objectives across 7 phases, in progression order. #02 and #04 are side objectives.</p>
+      </div>
+
+      <!-- Phase 1 -->
+      <section class="fase" aria-labelledby="fase-1">
+        <header class="fase__cabecera">
+          <h3 class="fase__titulo" id="fase-1"><span class="fase__orden">Phase 1</span> Client sites</h3>
+          <p class="fase__total">3 objectives</p>
+        </header>
+        <ol class="fase__lista">
+
+          <li class="objetivo" id="obj-01" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#01</span> <span>Client dashboards access</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Client sites</li>
+                <li class="etiqueta etiqueta--maquina">KC-DASH01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="2"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Medium</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-01">
+              Hint<span class="oculto-visual"> for objective #01</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-01" hidden>
+              <p>The address sends you to a name: add it to /etc/hosts. That site’s robots.txt says where the client sites are, and fuzzing the Host header with a common subdomain list finds them. The bank’s client-dashboards portal runs a version with a public directory-traversal CVE — the version is on the login page. Read its config, then sign in.</p>
+            </div>
+          </li>
+
+          <li class="objetivo" id="obj-02" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#02</span> <span>Exposed customer records (side objective)</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Client sites</li>
+                <li class="etiqueta etiqueta--maquina">MS-PORTAL01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="1"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Easy</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-02">
+              Hint<span class="oculto-visual"> for objective #02</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-02" hidden>
+              <p>A medical report is addressed by a plain id in the URL, and nothing checks the report is yours. Walk the ids.</p>
+            </div>
+          </li>
+
+          <li class="objetivo" id="obj-03" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#03</span> <span>Code execution on a client site</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Client sites</li>
+                <li class="etiqueta etiqueta--maquina">AE-OPS01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="2"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Medium</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-03">
+              Hint<span class="oculto-visual"> for objective #03</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-03" hidden>
+              <p>The operator console is another client site on the same server (hint #01 says how to find it). Its reachability check hands your input to the host. It blocks a couple of separators — not all of them.</p>
+            </div>
+          </li>
+
+        </ol>
+      </section>
+
+      <!-- Phase 2 -->
+      <section class="fase" aria-labelledby="fase-2">
+        <header class="fase__cabecera">
+          <h3 class="fase__titulo" id="fase-2"><span class="fase__orden">Phase 2</span> Shared hosting</h3>
+          <p class="fase__total">2 objectives</p>
+        </header>
+        <ol class="fase__lista" start="4">
+
+          <li class="objetivo" id="obj-04" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#04</span> <span>Data from a co-hosted tenant (side objective)</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Shared hosting</li>
+                <li class="etiqueta etiqueta--maquina">MS-DB01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="2"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Medium</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-04">
+              Hint<span class="oculto-visual"> for objective #04</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-04" hidden>
+              <p>With a shell on one tenant, look for provider deploy files left on disk. The hosting — and its databases — is shared.</p>
+            </div>
+          </li>
+
+          <li class="objetivo" id="obj-05" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#05</span> <span>Root on the hosting node</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Shared hosting</li>
+                <li class="etiqueta etiqueta--maquina">WEB01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="2"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Medium</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-05">
+              Hint<span class="oculto-visual"> for objective #05</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-05" hidden>
+              <p>Tenants may customise how they are backed up, and the node runs those customisations. Find out as whom, and what the node keeps for its backups.</p>
+            </div>
+          </li>
+
+        </ol>
+      </section>
+
+      <!-- Phase 3 -->
+      <section class="fase" aria-labelledby="fase-3">
+        <header class="fase__cabecera">
+          <h3 class="fase__titulo" id="fase-3"><span class="fase__orden">Phase 3</span> Into the domain</h3>
+          <p class="fase__total">2 objectives</p>
+        </header>
+        <ol class="fase__lista" start="6">
+
+          <li class="objetivo" id="obj-06" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#06</span> <span>An over-shared deployment share</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Into the domain</li>
+                <li class="etiqueta etiqueta--maquina">FS01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="1"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Easy</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-06">
+              Hint<span class="oculto-visual"> for objective #06</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-06" hidden>
+              <p>The node ships its backups to a file server with a domain account. See what else that server shares with every domain user.</p>
+            </div>
+          </li>
+
+          <li class="objetivo" id="obj-07" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#07</span> <span>A shell on the workstation</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Into the domain</li>
+                <li class="etiqueta etiqueta--maquina">WS01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="1"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Easy</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-07">
+              Hint<span class="oculto-visual"> for objective #07</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-07" hidden>
+              <p>Answer files encode passwords, they don’t encrypt them. The account it signs in with supports the workstation remotely.</p>
+            </div>
+          </li>
+
+        </ol>
+      </section>
+
+      <!-- Phase 4 -->
+      <section class="fase" aria-labelledby="fase-4">
+        <header class="fase__cabecera">
+          <h3 class="fase__titulo" id="fase-4"><span class="fase__orden">Phase 4</span> The workstation</h3>
+          <p class="fase__total">2 objectives</p>
+        </header>
+        <ol class="fase__lista" start="8">
+
+          <li class="objetivo" id="obj-08" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#08</span> <span>Someone else’s files</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">The workstation</li>
+                <li class="etiqueta etiqueta--maquina">WS01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="2"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Medium</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-08">
+              Hint<span class="oculto-visual"> for objective #08</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-08" hidden>
+              <p>The helpdesk writes things down. Some users may only sign in at the console, so become the console.</p>
+            </div>
+          </li>
+
+          <li class="objetivo" id="obj-09" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#09</span> <span>SYSTEM on the workstation</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">The workstation</li>
+                <li class="etiqueta etiqueta--maquina">WS01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="2"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Medium</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-09">
+              Hint<span class="oculto-visual"> for objective #09</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-09" hidden>
+              <p>Check who may reconfigure which service and what it runs as. Then ask the machine what it remembers for its disabled services.</p>
+            </div>
+          </li>
+
+        </ol>
+      </section>
+
+      <!-- Phase 5 -->
+      <section class="fase" aria-labelledby="fase-5">
+        <header class="fase__cabecera">
+          <h3 class="fase__titulo" id="fase-5"><span class="fase__orden">Phase 5</span> Second pivot</h3>
+          <p class="fase__total">1 objective</p>
+        </header>
+        <ol class="fase__lista" start="10">
+
+          <li class="objetivo" id="obj-10" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#10</span> <span>Admin on the file server</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Second pivot</li>
+                <li class="etiqueta etiqueta--maquina">FS01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="3"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Hard</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-10">
+              Hint<span class="oculto-visual"> for objective #10</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-10" hidden>
+              <p>You can’t roast an account that has no SPN, unless you are allowed to give it one. The domain controller is a recent one: use a tool that signs its LDAP session, and look at the type of the ticket before you crack it.</p>
+            </div>
+          </li>
+
+        </ol>
+      </section>
+
+      <!-- Phase 6 -->
+      <section class="fase" aria-labelledby="fase-6">
+        <header class="fase__cabecera">
+          <h3 class="fase__titulo" id="fase-6"><span class="fase__orden">Phase 6</span> Domain control</h3>
+          <p class="fase__total">2 objectives</p>
+        </header>
+        <ol class="fase__lista" start="11">
+
+          <li class="objetivo" id="obj-11" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#11</span> <span>Join the right group</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Domain control</li>
+                <li class="etiqueta etiqueta--maquina">DC01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="2"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Medium</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-11">
+              Hint<span class="oculto-visual"> for objective #11</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-11" hidden>
+              <p>The sysadmin’s sync script keeps its key right next to the lock. Then check what she may do to a certain group.</p>
+            </div>
+          </li>
+
+          <li class="objetivo" id="obj-12" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#12</span> <span>Replicate the directory</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Domain control</li>
+                <li class="etiqueta etiqueta--maquina">DC01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="3"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Hard</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-12">
+              Hint<span class="oculto-visual"> for objective #12</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-12" hidden>
+              <p>That group was trusted with the domain’s own permissions. Grant yourself the right to replicate, then ask a domain controller for a retired account’s password.</p>
+            </div>
+          </li>
+
+        </ol>
+      </section>
+
+      <!-- Phase 7 -->
+      <section class="fase" aria-labelledby="fase-7">
+        <header class="fase__cabecera">
+          <h3 class="fase__titulo" id="fase-7"><span class="fase__orden">Phase 7</span> Persistence</h3>
+          <p class="fase__total">1 objective</p>
+        </header>
+        <ol class="fase__lista" start="13">
+
+          <li class="objetivo" id="obj-13" data-estado="pendiente">
+            <div class="objetivo__cuerpo">
+              <h4 class="objetivo__titulo"><span class="objetivo__num">#13</span> <span>Persistence (final objective)</span></h4>
+              <ul class="etiquetas">
+                <li class="etiqueta">Persistence</li>
+                <li class="etiqueta etiqueta--maquina">DC01</li>
+                <li class="etiqueta etiqueta--dificultad" data-nivel="3"><span class="nivel" aria-hidden="true"><i></i><i></i><i></i></span>Hard</li>
+              </ul>
+            </div>
+            <p class="estado">
+              <svg class="estado__icono" aria-hidden="true" focusable="false"><use href="#ico-pendiente"/></svg>
+              <span class="estado__texto">Pending</span>
+            </p>
+            <button type="button" class="boton boton--secundario objetivo__pista-boton" aria-expanded="false" aria-controls="pista-13">
+              Hint<span class="oculto-visual"> for objective #13</span>
+              <svg class="boton__flecha" aria-hidden="true" focusable="false"><use href="#ico-flecha"/></svg>
+            </button>
+            <div class="pista" id="pista-13" hidden>
+              <p>A vault only opens for a group that no longer exists. Mint a ticket that says you are in it. Rewriting its permissions or reading it with backup rights also opens it, but that doesn't count: this flag is only valid when read with a forged ticket.</p>
+            </div>
+          </li>
+
+        </ol>
+      </section>
+
+    </section>
+
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor pie__fila">
+      <p>Educational project · isolated environment · no real data</p>
+      <a href="https://github.com/apascual-sec/tenant-0-prolab" rel="noopener">Project repository</a>
+    </div>
+  </footer>
+
+</body>
+</html>

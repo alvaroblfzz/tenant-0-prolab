@@ -1,0 +1,109 @@
+---
+# obj-10 (DC01 side) — TARGETED KERBEROAST: GenericWrite -> set an SPN -> roast.
+# T1098 / T1558.003. INTENTIONAL WEAKNESS.
+#
+# svc-inventory (the inventory agent, looted from WS01's LSA secrets after the local
+# escalation, obj-09) holds GenericWrite over svc-filesync. svc-filesync has NO SPN,
+# so a plain Kerberoast from the first domain account finds nothing to roast; its
+# password is a weak dictionary word allowed by a legacy fine-grained password
+# policy. With GenericWrite the player writes an SPN on it (bloodyAD /
+# Set-DomainObject; targetedKerberoast.py where LDAP signing is not enforced),
+# requests a service ticket, cracks it offline with rockyou, and clears the SPN.
+# svc-filesync is local admin on FS01 (role fs01_admin_loot) = the SECOND domain
+# pivot.
+# Mitigation: no write ACEs from workstation agents over other accounts, gMSA for
+# services (120-char random passwords), and alerting on servicePrincipalName
+# changes (5136). AES alone does not help: a weak password cracks either way.
+
+- name: Domain lockout policy (throttles online guessing; offline cracking unaffected)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $p = Get-ADDefaultDomainPasswordPolicy
+      $want = @{ Threshold = {{ lockout_threshold }}; Duration = [TimeSpan]'{{ lockout_duration }}'; Window = [TimeSpan]'{{ lockout_window }}' }
+      if ($p.LockoutThreshold -ne $want.Threshold -or $p.LockoutDuration -ne $want.Duration -or $p.LockoutObservationWindow -ne $want.Window) {
+          Set-ADDefaultDomainPasswordPolicy -Identity '{{ dominio_fqdn }}' `
+              -LockoutThreshold $want.Threshold -LockoutDuration $want.Duration `
+              -LockoutObservationWindow $want.Window
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Legacy fine-grained password policy (complexity off) for the file-sync account
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $name = '{{ roast_pso_name }}'
+      $changed = $false
+      if (-not (Get-ADFineGrainedPasswordPolicy -Filter "Name -eq '$name'" -ErrorAction SilentlyContinue)) {
+          New-ADFineGrainedPasswordPolicy -Name $name -Precedence 50 `
+              -ComplexityEnabled $false -MinPasswordLength {{ roast_pso_min_length }} `
+              -ReversibleEncryptionEnabled $false -PasswordHistoryCount 0 `
+              -LockoutThreshold {{ lockout_threshold }} -LockoutDuration '{{ lockout_duration }}' `
+              -LockoutObservationWindow '{{ lockout_window }}' `
+              -Description 'Legacy service accounts whose app cannot handle special characters'
+          $changed = $true
+      }
+      $Ansible.Changed = $changed
+
+- name: Create the file-sync account (no SPN, weak password under the legacy PSO)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      Import-Module ActiveDirectory
+      $u = '{{ roast_target_user }}'
+      $sec = ConvertTo-SecureString '{{ roast_target_password }}' -AsPlainText -Force
+      $acc = Get-ADUser -Filter "SamAccountName -eq '$u'" -ErrorAction SilentlyContinue
+      if (-not $acc) {
+          # Created disabled with a strong throwaway password, then put under the
+          # PSO, then given its weak password and enabled.
+          $tmp = ConvertTo-SecureString ('Tmp-' + [guid]::NewGuid().ToString() + '-Aa1!') -AsPlainText -Force
+          New-ADUser -Name $u -SamAccountName $u `
+              -UserPrincipalName "$u@{{ dominio_fqdn }}" `
+              -Path "OU=Servicios,{{ raiz_dn }}" `
+              -Description '{{ roast_target_description }}' `
+              -AccountPassword $tmp -Enabled $false -PasswordNeverExpires $true
+      }
+      Add-ADFineGrainedPasswordPolicySubject -Identity '{{ roast_pso_name }}' -Subjects $u
+      Set-ADAccountPassword -Identity $u -Reset -NewPassword $sec
+      # RC4 + AES128 + AES256, stated explicitly so the account always has a usable
+      # key type. A Windows Server 2019+ KDC encrypts the ticket with the strongest
+      # type listed here, so the roast yields AES256 ($krb5tgs$18$, hashcat -m 19700);
+      # an older KDC would hand out RC4 ($krb5tgs$23$, -m 13100) to a tool asking for it.
+      Set-ADUser -Identity $u -Enabled $true -PasswordNeverExpires $true `
+          -Replace @{ 'msDS-SupportedEncryptionTypes' = 28 }
+      # Keep it un-roastable by default: the SPN is the player's to add.
+      $spns = @((Get-ADUser -Identity $u -Properties servicePrincipalName).servicePrincipalName)
+      if ($spns.Count -gt 0) { Set-ADUser -Identity $u -Clear servicePrincipalName }
+      $Ansible.Changed = $true
+  no_log: true
+
+- name: Grant svc-inventory GenericWrite over svc-filesync (the BloodHound edge, WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      Import-Module ActiveDirectory
+      $src = Get-ADUser -Identity '{{ roast_controller_user }}'
+      $dst = Get-ADUser -Identity '{{ roast_target_user }}'
+      $sid = [System.Security.Principal.SecurityIdentifier]$src.SID
+      $path = "AD:\$($dst.DistinguishedName)"
+      $acl = Get-Acl -Path $path
+      $has = $false
+      foreach ($ace in $acl.Access) {
+          try { $aceSid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) } catch { $aceSid = $null }
+          if ($aceSid -eq $sid -and $ace.AccessControlType -eq 'Allow' -and ($ace.ActiveDirectoryRights.ToString() -match 'GenericWrite')) {
+              $has = $true
+          }
+      }
+      if (-not $has) {
+          $ace = New-Object System.DirectoryServices.ActiveDirectoryAccessRule(
+              $sid,
+              [System.DirectoryServices.ActiveDirectoryRights]::GenericWrite,
+              [System.Security.AccessControl.AccessControlType]::Allow)
+          $acl.AddAccessRule($ace)
+          Set-Acl -Path $path -AclObject $acl
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }

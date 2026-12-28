@@ -1,0 +1,16 @@
+[Unit]
+Description=PurpleLab lab-routes self-heal (periodically re-assert static routes via GW01)
+# Backs up ptl-lab-routes.service: if GW01 was not on-link within the boot-time
+# retry window (slow/chaotic reboot, all VMs booting at once), the routes stay
+# unset and WEB01 loses its return path to the edge and the domain. This
+# timer re-runs the route script so they come back on their own. `ip route
+# replace` is idempotent, so a run with the routes already present is a no-op.
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=3min
+Persistent=true
+Unit=ptl-lab-routes.service
+
+[Install]
+WantedBy=timers.target

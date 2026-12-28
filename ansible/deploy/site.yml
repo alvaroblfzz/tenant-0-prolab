@@ -1,0 +1,165 @@
+---
+# ============================================================================
+# Orchestrator for the DOWNLOADABLE CTF (Vagrant). Runs the whole challenge in
+# dependency order against the challenge inventory. Run from the REPO ROOT so
+# ansible.cfg (roles_path) is picked up:
+#
+#   ansible-playbook ansible/deploy/site.yml                      # lite
+#   ansible-playbook ansible/deploy/site.yml -e profile=ampliado  # + DC02/WS02/...
+#
+# The per-lab passwords and the per-host routing come from
+# ansible/deploy/inventory/group_vars and .../host_vars. They load because the
+# inventory (Vagrant-generated ansible/deploy/inventory/vagrant.yml) lives in that
+# same folder.
+#
+# Layer order and WHY:
+#   1. routing + firewall  -> hosts can reach each other / the DC; GW01 publishes
+#                             only WEB01:80 (sites) and :3000 (the bank's Grafana)
+#                             and masquerades toward the edge.
+#   2. base domain         -> forest, OUs/users/groups, member join.
+#   3. container deploy     -> installs Docker on WEB01 + brings up the web stack
+#                             and the scoreboard on GW01. Runs BEFORE vulns so the
+#                             backup-hook weakness finds the tenants' hook folder.
+#   4. weaknesses (vulns)   -> the backup hook (web stack present now) + the AD
+#                             scenarios (domain present now) + the shared `flags` set.
+#   5. mgmt hardening      -> SSH keys only on Linux; Windows management logins
+#                             rotated to the per-lab password (must run last).
+#
+# The awkward parts of an unattended build (the credential handoff across DC01's
+# promotion, WinRM wiring, reboot timing) are explained in docs/integration.md.
+# ============================================================================
+
+# --- 0. Unattended-promo prep (DEPLOY/VAGRANT ONLY) --------------------------
+# Promoting DC01 makes the box authenticate against AD instead of its local SAM,
+# so the `vagrant` account the provisioner used stops working and later DC plays
+# can't reconnect. Enable the built-in Administrator with a known password NOW
+# (while `vagrant` still works); from here on host_vars/dc01.yml reaches DC01 as
+# that Administrator over NTLM — the one login that works both before (local) and
+# after (domain) the promo. Full rationale in ansible/deploy/inventory/host_vars/dc01.yml.
+- name: Prep DC01 built-in Administrator before the promo
+  hosts: dc01
+  gather_facts: false
+  vars:
+    ansible_user: vagrant
+    ansible_password: vagrant
+    ansible_winrm_transport: basic
+  tasks:
+    # Once mgmt_hardening has rotated the domain (marker hardened-dc01), DC01 is long
+    # promoted and the factory `vagrant` login above no longer exists: nothing to do.
+    - name: Skip on re-runs after the management hardening
+      ansible.builtin.meta: end_host
+      when: (ptl_secret_dir ~ '/hardened-dc01') is file
+
+    - name: Enable the built-in Administrator with the known domain-admin password
+      ansible.windows.win_user:
+        name: Administrator
+        password: "{{ domain_admin_password }}"
+        account_disabled: false
+        password_never_expires: true
+        update_password: always
+      when: ctf_vagrant_run | default(false)
+
+    # The box boots with a random name (WIN-XXXX). Name it DC01 BEFORE the promo:
+    # renaming a domain controller afterwards is much harder.
+    - name: Name the box after its inventory name (DC01) before the promo
+      ansible.windows.win_hostname:
+        name: "{{ inventory_hostname | upper }}"
+      register: dc_rename
+      when: ctf_vagrant_run | default(false)
+
+    - name: Reboot to apply the new name
+      ansible.windows.win_reboot:
+        reboot_timeout: 1800
+      when: dc_rename is changed and (dc_rename.reboot_required | default(false))
+
+# --- 1. Routing + firewall ---------------------------------------------------
+- name: Static lab routing (Linux hosts)
+  hosts: web01
+  become: true
+  gather_facts: false
+  roles:
+    - lab_routing
+
+- name: Static lab routing (Windows hosts)
+  hosts: windows
+  gather_facts: false
+  roles:
+    - win_lab_routing
+
+- name: GW01 router/firewall
+  hosts: gw01
+  become: true
+  gather_facts: false
+  roles:
+    - gw01_firewall
+
+# --- 2. Base domain ----------------------------------------------------------
+- import_playbook: ../dominio.yml
+
+# DC02 + its DNS pairing only exist in the ampliado profile.
+- import_playbook: ../dns-dc.yml
+  when: (profile | default('lite')) == 'ampliado'
+- import_playbook: ../dc02.yml
+  when: (profile | default('lite')) == 'ampliado'
+
+- import_playbook: ../ad-estructura.yml
+- import_playbook: ../unir-dominio.yml
+
+# --- 3. Container deployment (installs Docker on WEB01; scoreboard on GW01) ---
+- import_playbook: deploy.yml
+
+# --- 4. Weaknesses (E04 needs Docker from step 3; AD needs the domain) --------
+- import_playbook: ../vulns/vulns.yml
+
+# --- 5. Management hardening (LAST: it rotates the logins this run used) -----
+# The boxes ship world-known logins (vagrant/vagrant everywhere; DC01's
+# Administrator starts as "vagrant") and the internal zones route freely, so from
+# the pivot they would hand a player GW01 (every flag), root on WEB01 or the
+# domain. Linux goes SSH-key-only; the domain management accounts move to the
+# per-lab random password the Vagrantfile generated (.vagrant/ptl/mgmt-password)
+# and each member's local ones to a password of its own (mgmt-password-<vm>), so a
+# SAM hash from one host never opens the DC or another member. Later runs and
+# Vagrant itself pick them up through the hardened-<vm> markers.
+- name: Management hardening - Linux (SSH keys only)
+  hosts: linux
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Disable password SSH
+      ansible.builtin.include_role:
+        name: mgmt_hardening
+        tasks_from: linux
+
+- name: Management hardening - Windows members (local vagrant + Administrator)
+  hosts: windows:!dcs
+  gather_facts: false
+  tasks:
+    - name: Rotate the local management accounts
+      ansible.builtin.include_role:
+        name: mgmt_hardening
+        tasks_from: windows_member
+
+- name: Management hardening - domain (CORP\Administrator + CORP\vagrant)
+  hosts: dc01
+  gather_facts: false
+  tasks:
+    - name: Rotate the domain management accounts
+      ansible.builtin.include_role:
+        name: mgmt_hardening
+        tasks_from: windows_domain
+
+- name: Management hardening - other DCs (they share the rotated domain accounts)
+  hosts: dcs:!dc01
+  gather_facts: false
+  tasks:
+    - name: Mark the DC as using the lab management password
+      ansible.builtin.include_role:
+        name: mgmt_hardening
+        tasks_from: windows_marker
+
+# --- 6. Summary (after EVERYTHING, hardening included) ------------------------
+# A weakness role that failed was recorded, not fatal (vulns/guarded_role.yml), so
+# the rest of the lab was still deployed and hardened. Fail the run now, listing
+# what is missing; `lab provision` re-applies only that.
+- import_playbook: ../vulns/summary.yml
+

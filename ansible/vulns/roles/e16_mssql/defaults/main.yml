@@ -1,0 +1,39 @@
+---
+# E16 — MSSQL01 foothold (ampliado module, on MSSQL01). The svc-inventory credential
+# looted from WS01's LSA secrets (obj-09) is a LOW-PRIV SQL login here, but it holds
+# IMPERSONATE on the sysadmin login `sa`. Intended path:
+#   connect as svc-inventory (Windows auth) -> EXECUTE AS LOGIN = 'sa'
+#   -> enable & run xp_cmdshell -> RCE as the SQL service account (LocalSystem)
+#   -> read the flag. No path to Domain Admin (T1505.001 / T1059 / T1134.001).
+# Flag prefers this deployment's random flag (ctf_flags, set by the flags role);
+# the dev fallback matches the ampliado scoreboard bonus objective (obj-17).
+flag_e16: "{{ ctf_flags.e16_mssql | default('TENANT0{dev-e16}') }}"
+flag_e16_dir: 'C:\PurpleLab'
+flag_e16_file: 'C:\PurpleLab\mssql.txt'
+
+# --- SQL Server Express silent-install media -------------------------------
+# IMPORTANT: this MUST be the FULL self-contained package (SQLEXPR_x64_ENU.exe),
+# NOT the small web bootstrapper (SQL20xx-SSEI-Expr.exe), which needs a different
+# invocation. Microsoft rotates these download URLs, so VERIFY/OVERRIDE this for
+# your run (or point it at a locally cached copy if the VM has no internet egress
+# during provisioning). If the download fails the role is isolated and non-fatal
+# (see the rescue block) — it just drops an organizer marker.
+mssql_installer_url: "https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLEXPR_x64_ENU.exe"
+mssql_installer_dest: 'C:\Windows\Temp\SQLEXPR_x64_ENU.exe'
+mssql_extract_dir: 'C:\Windows\Temp\SQLEXPR'
+
+# Default instance (MSSQLSERVER) so the player reaches a fixed TCP 1433 with no
+# SQL Browser dance. Service name for the default instance is "MSSQLSERVER".
+mssql_instance: "MSSQLSERVER"
+mssql_service_name: "MSSQLSERVER"
+
+# Mixed-mode `sa` password. STRONG on purpose: the intended solution impersonates
+# sa via the IMPERSONATE grant below — the player does NOT crack sa. In the real
+# deployment, move this to the vault.
+mssql_sa_password: "S@-MSSQL-Str0ng-2026!xZ"
+
+# The low-priv SQL login the player reaches: the recovered svc-inventory DOMAIN account
+# (Windows auth, no SQL password). It is granted IMPERSONATE on sa — that grant is
+# the escalation primitive.
+mssql_lowpriv_login: "CORP\\svc-inventory"
+mssql_sysadmin_login: "sa"

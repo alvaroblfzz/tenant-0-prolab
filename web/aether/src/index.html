@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AetherIndustrial — Industrial automation &amp; remote monitoring</title>
+  <meta name="description" content="AetherIndustrial: SCADA integration, remote monitoring and predictive maintenance for industrial plants.">
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="min-h-screen bg-steel-950 font-sans text-steel-200 antialiased">
+
+  <!-- Status bar -->
+  <div id="top" class="bg-black/60 border-b border-steel-800 text-xs font-mono text-steel-300">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-9 flex items-center justify-between">
+      <p class="flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/70"></span> SYSTEM STATUS: OPERATIONAL</p>
+      <p class="hidden md:flex items-center gap-5"><span>SCADA uplink: secure</span><span class="text-steel-500">|</span><span>last sync 00:02 ago</span></p>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-steel-950/90 backdrop-blur border-b border-steel-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-3">
+        <span class="inline-flex h-11 w-11 items-center justify-center rounded bg-safety-500 text-steel-950"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="3.5"/></svg></span>
+        <span class="leading-tight">
+          <span class="block font-display text-xl font-bold tracking-tight text-white">AETHER<span class="text-safety-500">INDUSTRIAL</span></span>
+          <span class="block text-[11px] font-mono uppercase tracking-[0.12em] text-steel-400">Automation · Remote monitoring</span>
+        </span>
+      </a>
+      <nav class="hidden lg:flex items-center gap-8 text-sm font-mono text-steel-300">
+        <a href="#solutions" class="hover:text-white transition-colors">Automation</a>
+        <a href="#solutions" class="hover:text-white transition-colors">SCADA</a>
+        <a href="#solutions" class="hover:text-white transition-colors">Monitoring</a>
+        <a href="#ops" class="hover:text-white transition-colors">Support</a>
+      </nav>
+      <a href="#ops" class="inline-flex items-center gap-2 rounded bg-safety-500 px-4 py-2.5 text-sm font-semibold text-steel-950 hover:bg-safety-400 transition-colors">Operations portal</a>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="relative border-b border-steel-800 bg-[radial-gradient(60%_120%_at_80%_-10%,rgba(242,99,34,.14),transparent)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-24 grid lg:grid-cols-[1.05fr_0.95fr] gap-12 items-center">
+      <div>
+        <p class="font-mono text-xs uppercase tracking-[0.2em] text-safety-400">// Industrial automation &amp; IIoT</p>
+        <h1 class="mt-5 font-display text-4xl sm:text-5xl lg:text-[3.3rem] leading-[1.05] font-bold text-white">
+          Monitor and control your plant, from the floor to the cloud.
+        </h1>
+        <p class="mt-5 text-lg leading-relaxed text-steel-300 max-w-xl">
+          AetherIndustrial connects PLCs, SCADA and field devices into one monitoring platform — with remote diagnostics, alarms and predictive maintenance for critical operations.
+        </p>
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <a href="#ops" class="inline-flex items-center gap-2 rounded bg-safety-500 px-6 py-3 text-sm font-semibold text-steel-950 hover:bg-safety-400 transition-colors">Operations portal</a>
+          <a href="#solutions" class="inline-flex items-center gap-2 rounded border border-steel-700 px-6 py-3 text-sm font-semibold text-steel-100 hover:border-steel-500 transition-colors">Request a demo</a>
+        </div>
+      </div>
+
+      <!-- Live system status panel (SCADA) -->
+      <div class="rounded-lg border border-steel-800 bg-steel-900/80 overflow-hidden shadow-2xl">
+        <div class="flex items-center justify-between px-4 h-10 border-b border-steel-800 bg-black/40">
+          <span class="font-mono text-xs text-steel-300">LIVE SYSTEM STATUS</span>
+          <span class="font-mono text-[11px] text-steel-500">node: web01 · scada-gw</span>
+        </div>
+        <table class="w-full font-mono text-xs">
+          <tbody class="divide-y divide-steel-800">
+            <tr><td class="px-4 py-3 text-steel-400">PLC-01</td><td class="py-3 text-steel-200">Line A press</td><td class="py-3 text-right pr-4"><span class="text-emerald-400">● ONLINE</span></td></tr>
+            <tr><td class="px-4 py-3 text-steel-400">HMI-02</td><td class="py-3 text-steel-200">Control room</td><td class="py-3 text-right pr-4"><span class="text-emerald-400">● ONLINE</span></td></tr>
+            <tr><td class="px-4 py-3 text-steel-400">PUMP-03</td><td class="py-3 text-steel-200">Coolant station</td><td class="py-3 text-right pr-4"><span class="text-amber-400">● DEGRADED</span></td></tr>
+            <tr><td class="px-4 py-3 text-steel-400">VALVE-07</td><td class="py-3 text-steel-200">Feed line</td><td class="py-3 text-right pr-4"><span class="text-rose-500">● OFFLINE</span></td></tr>
+            <tr><td class="px-4 py-3 text-steel-400">SENS-22</td><td class="py-3 text-steel-200">Temp array</td><td class="py-3 text-right pr-4"><span class="text-emerald-400">● ONLINE</span></td></tr>
+          </tbody>
+        </table>
+        <div class="px-4 h-10 flex items-center justify-between border-t border-steel-800 bg-black/40 font-mono text-[11px] text-steel-500">
+          <span>4,120 devices</span><span>uptime 99.98%</span><span>alarms: 2</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Metrics -->
+  <section class="border-b border-steel-800 bg-steel-900">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-2 lg:grid-cols-4 gap-8 font-mono">
+      <div><p class="text-3xl font-bold text-safety-500">99.98%</p><p class="mt-1 text-xs text-steel-400">Monitoring uptime</p></div>
+      <div><p class="text-3xl font-bold text-safety-500">4,120</p><p class="mt-1 text-xs text-steel-400">Devices monitored</p></div>
+      <div><p class="text-3xl font-bold text-safety-500">38</p><p class="mt-1 text-xs text-steel-400">Industrial sites</p></div>
+      <div><p class="text-3xl font-bold text-safety-500">24/7</p><p class="mt-1 text-xs text-steel-400">Operations centre</p></div>
+    </div>
+  </section>
+
+  <!-- Solutions -->
+  <section id="solutions" class="py-20 lg:py-24">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="max-w-2xl">
+        <p class="font-mono text-xs uppercase tracking-[0.2em] text-safety-400">// Capabilities</p>
+        <h2 class="mt-3 font-display text-3xl lg:text-4xl font-bold text-white">Built for industrial operations</h2>
+        <p class="mt-4 text-steel-300">From the control room to the edge, we keep critical assets running.</p>
+      </div>
+      <div class="mt-12 grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <article class="rounded-lg border border-steel-800 bg-steel-900/60 p-6 hover:border-safety-500/50 transition-all">
+          <p class="font-mono text-xs text-safety-400">01</p>
+          <h3 class="mt-3 font-display text-lg font-bold text-white">SCADA integration</h3>
+          <p class="mt-2 text-sm text-steel-300">Connect PLCs and HMIs over Modbus, OPC-UA and MQTT.</p>
+        </article>
+        <article class="rounded-lg border border-steel-800 bg-steel-900/60 p-6 hover:border-safety-500/50 transition-all">
+          <p class="font-mono text-xs text-safety-400">02</p>
+          <h3 class="mt-3 font-display text-lg font-bold text-white">Remote monitoring</h3>
+          <p class="mt-2 text-sm text-steel-300">Real-time telemetry, alarms and dashboards from anywhere.</p>
+        </article>
+        <article class="rounded-lg border border-steel-800 bg-steel-900/60 p-6 hover:border-safety-500/50 transition-all">
+          <p class="font-mono text-xs text-safety-400">03</p>
+          <h3 class="mt-3 font-display text-lg font-bold text-white">Predictive maintenance</h3>
+          <p class="mt-2 text-sm text-steel-300">Detect failures before they stop the line.</p>
+        </article>
+        <article class="rounded-lg border border-steel-800 bg-steel-900/60 p-6 hover:border-safety-500/50 transition-all">
+          <p class="font-mono text-xs text-safety-400">04</p>
+          <h3 class="mt-3 font-display text-lg font-bold text-white">Industrial networking</h3>
+          <p class="mt-2 text-sm text-steel-300">Segmented, resilient OT networks and secure gateways.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Operations portal -->
+  <section id="ops" class="py-20 lg:py-24 border-t border-steel-800 bg-steel-900/40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="max-w-2xl">
+        <p class="font-mono text-xs uppercase tracking-[0.2em] text-safety-400">// Operations portal</p>
+        <h2 class="mt-3 font-display text-3xl lg:text-4xl font-bold text-white">Operate and diagnose your devices</h2>
+        <p class="mt-4 text-steel-300">Sign in to the operations portal to manage devices, or run a quick connectivity check against a field device.</p>
+      </div>
+      <div class="mt-10 grid lg:grid-cols-2 gap-6">
+        <!-- Operator login -->
+        <div class="rounded-lg border border-steel-800 bg-steel-950 p-7">
+          <h3 class="font-display text-xl font-bold text-white">Operator sign-in</h3>
+          <p class="mt-1 text-sm text-steel-400">Restricted to authorised operations staff.</p>
+          <form method="post" action="/login.php" class="mt-6 space-y-4 font-mono">
+            <div>
+              <label for="operator" class="block text-xs uppercase tracking-wider text-steel-400 mb-1.5">Operator ID</label>
+              <input id="operator" name="operator" type="text" autocomplete="off" class="w-full rounded border border-steel-700 bg-black/40 px-3.5 py-2.5 text-sm text-steel-100 focus:outline-none focus:ring-2 focus:ring-safety-500 focus:border-safety-500" placeholder="operator" />
+            </div>
+            <div>
+              <label for="password" class="block text-xs uppercase tracking-wider text-steel-400 mb-1.5">Password</label>
+              <input id="password" name="password" type="password" class="w-full rounded border border-steel-700 bg-black/40 px-3.5 py-2.5 text-sm text-steel-100 focus:outline-none focus:ring-2 focus:ring-safety-500 focus:border-safety-500" placeholder="••••••••" />
+            </div>
+            <button type="submit" class="w-full rounded bg-safety-500 py-2.5 text-sm font-semibold text-steel-950 hover:bg-safety-400 transition-colors">Sign in</button>
+          </form>
+        </div>
+        <!-- Device diagnostics console -->
+        <div class="rounded-lg border border-steel-800 bg-steel-950 p-7">
+          <h3 class="font-display text-xl font-bold text-white">Device diagnostics</h3>
+          <p class="mt-1 text-sm text-steel-400">Run a connectivity check against a field device.</p>
+          <form method="post" action="/consola.php" class="mt-6 flex gap-2 font-mono">
+            <input type="text" name="host" value="10.10.20.14" class="flex-1 min-w-0 rounded border border-steel-700 bg-black/40 px-3.5 py-2.5 text-sm text-steel-100 focus:outline-none focus:ring-2 focus:ring-safety-500 focus:border-safety-500" placeholder="device host / IP" />
+            <button type="submit" class="rounded bg-steel-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-steel-600 transition-colors">Run check</button>
+          </form>
+          <div class="mt-4 rounded border border-steel-800 bg-black/60 p-4 font-mono text-xs text-steel-400">
+            <p class="flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-amber-400"></span> Operator session required.</p>
+            <p class="mt-2 text-steel-500">Sign in to the operations portal to run a live reachability check against a field device.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="bg-black/60 border-t border-steel-800 text-steel-400">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-14 grid grid-cols-2 lg:grid-cols-5 gap-8">
+      <div class="col-span-2 lg:col-span-1">
+        <div class="flex items-center gap-3">
+          <span class="inline-flex h-10 w-10 items-center justify-center rounded bg-safety-500 text-steel-950"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></span>
+          <span class="font-display text-lg font-bold text-white">AETHER<span class="text-safety-500">INDUSTRIAL</span></span>
+        </div>
+        <p class="mt-4 text-sm text-steel-400 max-w-xs">Automation and remote monitoring for critical industrial operations.</p>
+        <address id="contact" class="mt-4 not-italic font-mono text-xs text-steel-500 space-y-1">
+          <p>Pol. Ind. Zabalgarbi 12</p>
+          <p>48002 Bilbao</p>
+          <p>desk@aether.example</p>
+          <p>Tel. 900 555 027</p>
+        </address>
+      </div>
+      <div><h4 class="font-mono text-xs uppercase tracking-wider text-steel-500">Products</h4><ul class="mt-4 space-y-2 text-sm"><li><a href="#solutions" class="hover:text-white">SCADA</a></li><li><a href="#solutions" class="hover:text-white">Monitoring</a></li><li><a href="#solutions" class="hover:text-white">Gateways</a></li></ul></div>
+      <div><h4 class="font-mono text-xs uppercase tracking-wider text-steel-500">Industries</h4><ul class="mt-4 space-y-2 text-sm"><li><a href="#solutions" class="hover:text-white">Energy</a></li><li><a href="#solutions" class="hover:text-white">Manufacturing</a></li><li><a href="#solutions" class="hover:text-white">Water</a></li></ul></div>
+      <div><h4 class="font-mono text-xs uppercase tracking-wider text-steel-500">Support</h4><ul class="mt-4 space-y-2 text-sm"><li><a href="#ops" class="hover:text-white">Operations portal</a></li><li><a href="#solutions" class="hover:text-white">Documentation</a></li><li><a href="#top" class="hover:text-white">Status</a></li></ul></div>
+      <div><h4 class="font-mono text-xs uppercase tracking-wider text-steel-500">Company</h4><ul class="mt-4 space-y-2 text-sm"><li><a href="#contact" class="hover:text-white">About</a></li><li><a href="#contact" class="hover:text-white">Careers</a></li><li><a href="#contact" class="hover:text-white">Contact</a></li></ul></div>
+    </div>
+    <div class="border-t border-steel-800">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 font-mono text-xs text-steel-500">
+        <p>© 2026 AetherIndustrial Systems · OT security certified.</p>
+        <p>Hosted on managed infrastructure by Tenant 0.</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

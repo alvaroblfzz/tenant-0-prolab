@@ -1,0 +1,132 @@
+# Lessons learned
+
+Real problems that came up while building the lab and how they were solved.
+
+## Windows and Ansible
+
+- **WinRM rejects accounts without a password.**
+- **Local accounts other than the built-in Administrator connect remotely without
+  admin rights** (*UAC remote restrictions*). Fixed with
+  `LocalAccountTokenFilterPolicy = 1`.
+- **32-bit PowerShell doesn't have `Get-LocalUser`.** Use the 64-bit one or
+  `net user`.
+- **Promoting a domain controller removes its local accounts.** Afterwards you log
+  in as `CORP\user`.
+- **Ansible ignores `ansible.cfg` in world-writable folders**, such as a Windows
+  drive mounted in WSL. Running Ansible inside GW01 avoids the problem altogether.
+- **With WinRM over NTLM, the `microsoft.ad` modules can't reuse the session to
+  talk to the domain** (NTLM doesn't delegate credentials: the *double hop*
+  problem). Credentials are passed via `module_defaults` for the
+  `group/microsoft.ad.domain` group (`domain_username` and `domain_password`).
+  With Kerberos + delegation, or with CredSSP, it wouldn't be needed.
+- **On Windows 10/11, the built-in ping rule only accepts pings from the same
+  subnet.** From the management network they don't respond even when WinRM works.
+  Create your own ICMPv4 rule for all profiles.
+
+## Building the lab with Vagrant + Ansible
+
+The lab's VMs are provisioned from inside GW01 (`ansible_local`).
+These came up making a clean build survive the day-to-day stop/start, especially
+on slow hosts (VirtualBox nested under Hyper-V):
+
+- **Windows boxes can lose the static lab IP after a reboot.** Some
+  `gusztavvargadr` builds don't apply the Vagrant private-network IP (the lab NIC
+  stays in APIPA, 169.254.x.x), and the reboot the domain join triggers can reset
+  it. GW01 reaches the Windows hosts over that lab IP, so an Ansible fix can't help
+  — the host is already unreachable. `tools/ptl-win-ip.ps1` runs over Vagrant's own
+  WinRM/NAT channel (independent of the lab NIC): it sets the IP and registers a
+  startup task that re-asserts it on every boot.
+- **WEB01 silently loses its route back to the edge after a plain reboot.** The
+  `ptl-lab-routes` oneshot ran a single `ip route replace … via GW01` per subnet;
+  on a slow boot it started before the lab NIC had its address (`network-online.target`
+  only waits for the management NIC), the command failed with "Network is
+  unreachable", and the routes — including the return route to the edge — were never
+  installed. The edge→WEB01 DNAT still fired, but WEB01 couldn't answer the attacker,
+  so `rp_filter` dropped the forwarded SYN: the portal was unreachable from Kali
+  while the scoreboard (a container local to GW01) kept working, and `verify` (run
+  from inside) stayed green. The routes now live in a script (`ptl-lab-routes.sh`)
+  that retries until GW01 is on-link. GW01 keeps the attacker's real source IP (no
+  SNAT), so this return route is what makes the web answer the edge at all.
+- **A Windows guest can freeze from the inside under Hyper-V.** With VirtualBox on
+  the Hyper-V backend (NEM) a Windows VM can stop dead while VirtualBox still says
+  `running`: its clock stops, the screen never changes, WinRM goes silent, and there
+  is no crash or error in `VBox.log` (only endless `NEM/CPU0/ExitHalt`). Ansible then
+  fails with `UNREACHABLE … No route to host` (ARP gets no answer) on a host that
+  will never reply. Seen live on DC01, 40 minutes after it had booted fine, with
+  29 GB of host RAM free and the other VMs healthy. VirtualBox never restarts such a
+  VM, so `tools/ptl-watchdog.ps1` does: while `up`/`provision` run (and with
+  `lab watch`) it checks each Windows VM's WinRM through its NAT port forward and,
+  only if that is silent, whether the screenshot has been pixel-identical for 10
+  minutes. Then it hard-resets the VM (at most 3 times, 15 min apart); the startup
+  task from `ptl-win-ip.ps1` brings the lab IP back and Ansible carries on. `up` and
+  `provision` repeat themselves (max twice) when the watchdog had to reset a VM.
+  VMs boot one after another already (Vagrant + VirtualBox do not parallelize), so
+  the freeze is not a boot race.
+- **The join reboot can outlast the WinRM read timeout** on a slow host, failing the
+  play with "Read timed out" even though the join succeeded. The deploy inventory
+  raises `ansible_winrm_read_timeout_sec` / `…operation_timeout_sec`; a re-run of
+  `provision` also resumes.
+- **One failing weakness role used to cancel everything after it.** When a role fails,
+  Ansible drops that host from every later play, and when the only host of a play fails
+  it ends the whole run ("no more hosts left"). The first live run of the current line
+  failed obj-13 (the last objective, on DC01) and so never ran the FS01 deploy share
+  (obj-06) or the management hardening; every run exposed one bug and hid the rest.
+  Weakness roles now go through `ansible/vulns/guarded_role.yml`: a failure is recorded
+  in `ptl_deferred`, the next role runs, and `ansible/vulns/summary.yml` fails the run
+  at the very end (after the hardening) listing what was not planted, so one pass shows
+  every problem and `lab provision` retries only what is missing.
+- **icacls cannot grant access to a SID that maps to no account.** obj-13's vault is
+  readable only by a group that does not exist (domain SID + RID 31337). `icacls
+  /grant "*S-1-5-21-...-31337:RX"` fails with "No mapping between account names and
+  security IDs was done" even with the `*SID` syntax. The DACLs are written through
+  .NET (`FileSecurity`/`DirectorySecurity`), which stores the raw SID, and the task
+  reads them back.
+- **The portal is HTTP-only.** GW01 publishes only `:80` (plus the bank's Grafana on
+  `:3000`); `:443` is rejected fast so
+  a browser that auto-upgrades `http→https` fails at once instead of hanging. Enter
+  `http://10.50.0.1/` explicitly.
+- **Grafana tells anyone its own name.** Whatever `domain` says in `grafana.ini` ends up in
+  the source of the login page (`appUrl`), readable without signing in. The client sites
+  are meant to be found by fuzzing, so opening `:3000` by IP gave one away. The file sets
+  no `domain` now, and `validate-deploy.py` looks for client names in every page.
+- **A big wordlist broke the proxy, not the sites.** nginx opened a new connection to the
+  site for every request, so a `gobuster` with 86,000 of them used up the container's
+  outgoing ports (`connect() failed (99: Address not available)`): from then on everything
+  was a 502, and real pages were missing from the results. With `keepalive` in an
+  `upstream` block the same scan gives no errors and is several times faster.
+- **A bind-mounted nginx config isn't reloaded by `docker compose up`.** Changing
+  `web/proxy/default.conf` and re-provisioning left the proxy serving its old vhost
+  map (the bare IP reached the wrong app) until the container was recreated;
+  `web01_deploy` now force-recreates the proxy so it always runs the current config.
+- **Ansible Galaxy went offline for days, and no lab could be built.** GW01 used to
+  download its three collections from Galaxy: the last download of a build that
+  takes hours, and always the newest version. In December 2026 the Galaxy team
+  took the site down over a security incident, with no return date, and every new
+  build ended in `503 Service Unavailable`. GW01 now installs one pinned release
+  of the `ansible` package from PyPI (`ansible/requirements.txt`), which brings
+  the same collections, and takes nothing from Galaxy. Because that release is
+  not the newest, CI checks every module and option the playbooks use against it
+  (`tools/tests/test-collections.py`).
+
+## A Windows Server 2025 domain changes the toolbox
+
+The Windows boxes are Server 2025 and the lab leaves the domain's defaults alone,
+which is what a new domain looks like today. Two of them reach the player:
+
+- **LDAP signing is required.** A script that binds over plain LDAP through `ldap3`
+  without signing gets `strongerAuthRequired`: `targetedKerberoast.py` and Impacket's
+  `dacledit.py` do, while `bloodyAD`, NetExec, Impacket's own LDAP client (0.13+) and
+  `bloodhound-python` 1.9+ sign. The scenario sheets name the tools that work, and
+  LDAPS is not a way round it in lite, because there is no CA.
+- **A roasted ticket is AES, not RC4.** Since Server 2019 the KDC encrypts a service
+  ticket with the strongest type the account supports, whatever the client asks
+  for. The lab's weak service account is still cracked in seconds, as
+  `$krb5tgs$18$` with hashcat mode 19700; the sheets had promised RC4 and mode 13100.
+
+## The page source is part of the game
+
+- **Comments meant for the author were served to the player.** Three pages said in
+  their HTML what the weakness was ("the host is command-injectable"). A PHP comment
+  stays on the server; an HTML one does not. `validate-deploy.py` now reads every
+  page the sites serve and fails on author notes, on links that go nowhere and on
+  anchors without a target.

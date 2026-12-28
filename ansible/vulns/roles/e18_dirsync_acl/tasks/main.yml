@@ -1,0 +1,141 @@
+---
+# obj-11 / obj-12 (DC01) — THE ACL CHAIN TO DCSYNC. T1098 / T1222.001 / T1003.006.
+# INTENTIONAL WEAKNESS, as BloodHound draws it:
+#   lromero --AddSelf--> GG_DirSync_Admins --WriteDacl--> corp.purplelab.internal
+# GG_DirSync_Admins was delegated WriteDacl on the domain root "for the directory
+# connector install" (the connector needs replication rights, and someone gave the
+# group the right to grant them instead). lromero, the sysadmin, may add herself
+# to the group (the Self-Membership validated write on `member`): her credential
+# is the obj-10 loot on FS01.
+#   obj-11: join the group (bloodyAD add groupMember / Add-ADGroupMember) and, with
+#           a NEW logon or ticket, read \\DC01\DirSync$ (group only).
+#   obj-12: as a group member, write an ACE on the domain root granting lromero
+#           DS-Replication-Get-Changes(-All) (bloodyAD add dcsync / dacledit.py),
+#           then DCSync (secretsdump -just-dc): role e13_dcsync's decoy prints the
+#           flag in the CLEARTEXT section, and krbtgt's keys open obj-13.
+# The group starts EMPTY and lromero is NOT a Domain Admin (adm-lromero is the
+# separate, random-password admin account), so there is no shortcut.
+# Mitigation: never delegate WriteDacl on the domain head; grant the connector
+# account only the two replication rights; no self-membership on privileged
+# groups; alert on 4728/4756 for the group and 5136 nTSecurityDescriptor on the
+# domain object.
+
+- name: Set lromero's AD password (the value encrypted on FS01)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      Set-ADAccountPassword -Identity '{{ dirsync_user }}' -Reset `
+          -NewPassword (ConvertTo-SecureString '{{ (usuarios_passwords | default({}))[dirsync_user] | default(usuarios_password) }}' -AsPlainText -Force)
+      Set-ADUser -Identity '{{ dirsync_user }}' -PasswordNeverExpires $true
+      $Ansible.Changed = $true
+  no_log: true
+
+- name: Start every run with the group EMPTY (the player adds lromero)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $m = @(Get-ADGroupMember -Identity '{{ dirsync_group }}')
+      if ($m.Count -gt 0) {
+          Remove-ADGroupMember -Identity '{{ dirsync_group }}' -Members $m -Confirm:$false
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: lromero may add herself to GG_DirSync_Admins (AddSelf, WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      Import-Module ActiveDirectory
+      $sid  = [System.Security.Principal.SecurityIdentifier](Get-ADUser -Identity '{{ dirsync_user }}').SID
+      $grp  = Get-ADGroup -Identity '{{ dirsync_group }}'
+      $path = "AD:\$($grp.DistinguishedName)"
+      $member = [Guid]'bf9679c0-0de6-11d0-a285-00aa003049e2'   # attribute `member` (Self-Membership)
+      $acl = Get-Acl -Path $path
+      $has = $acl.Access | Where-Object {
+          $_.AccessControlType -eq 'Allow' -and $_.ObjectType -eq $member -and
+          ($_.ActiveDirectoryRights.ToString() -match 'Self') -and
+          ($(try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) } catch { $null }) -eq $sid)
+      }
+      if (-not $has) {
+          $ace = New-Object System.DirectoryServices.ActiveDirectoryAccessRule(
+              $sid, [System.DirectoryServices.ActiveDirectoryRights]::Self,
+              [System.Security.AccessControl.AccessControlType]::Allow, $member)
+          $acl.AddAccessRule($ace)
+          Set-Acl -Path $path -AclObject $acl
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: GG_DirSync_Admins holds WriteDacl on the domain root (WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      Import-Module ActiveDirectory
+      $sid  = [System.Security.Principal.SecurityIdentifier](Get-ADGroup -Identity '{{ dirsync_group }}').SID
+      $path = "AD:\$((Get-ADDomain).DistinguishedName)"
+      $acl = Get-Acl -Path $path
+      $has = $acl.Access | Where-Object {
+          $_.AccessControlType -eq 'Allow' -and ($_.ActiveDirectoryRights.ToString() -match 'WriteDacl') -and
+          $_.InheritanceType -eq 'None' -and
+          ($(try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) } catch { $null }) -eq $sid)
+      }
+      if (-not $has) {
+          $ace = New-Object System.DirectoryServices.ActiveDirectoryAccessRule(
+              $sid, [System.DirectoryServices.ActiveDirectoryRights]::WriteDacl,
+              [System.Security.AccessControl.AccessControlType]::Allow,
+              [System.DirectoryServices.ActiveDirectorySecurityInheritance]::None)
+          $acl.AddAccessRule($ace)
+          Set-Acl -Path $path -AclObject $acl
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Remove any replication ACE a player granted in an earlier run (clean state)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      Import-Module ActiveDirectory
+      $repl = @([Guid]'1131f6aa-9c07-11d1-f79f-00c04fc2dcd2', [Guid]'1131f6ad-9c07-11d1-f79f-00c04fc2dcd2', [Guid]'89e95b76-444d-4c62-991a-0facbeda640c')
+      $who  = @((Get-ADUser -Identity '{{ dirsync_user }}').SID.Value, (Get-ADGroup -Identity '{{ dirsync_group }}').SID.Value)
+      $path = "AD:\$((Get-ADDomain).DistinguishedName)"
+      $acl = Get-Acl -Path $path
+      $drop = @($acl.Access | Where-Object {
+          $s = $(try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $null })
+          ($who -contains $s) -and (($repl -contains $_.ObjectType) -or ($_.ActiveDirectoryRights.ToString() -match 'GenericAll'))
+      })
+      foreach ($a in $drop) { [void]$acl.RemoveAccessRuleSpecific($a) }
+      if ($drop.Count -gt 0) { Set-Acl -Path $path -AclObject $acl; $Ansible.Changed = $true } else { $Ansible.Changed = $false }
+
+- name: obj-11 proof - DirSync$ share, readable only by GG_DirSync_Admins
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $dir = '{{ dirsync_share_path }}'
+      New-Item -ItemType Directory -Path $dir -Force | Out-Null
+      $grp = '{{ domain_netbios }}\{{ dirsync_group }}'
+      $body = @"
+      Directory connector install - working folder (GG_DirSync_Admins only)
+
+      The group is delegated on the domain root so the installer can grant the
+      connector account its replication permissions during the window.
+      Remove yourself from the group when you are done.
+
+      {{ flag_dirsync }}
+      "@
+      Set-Content -LiteralPath (Join-Path $dir 'README.txt') -Value $body -Encoding UTF8
+      & icacls.exe $dir /inheritance:r /grant:r "${grp}:(OI)(CI)RX" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "icacls failed on $dir" }
+      & icacls.exe (Join-Path $dir '*') /reset /T /C /Q | Out-Null
+      $Ansible.Changed = $true
+
+- name: Publish DirSync$ (hidden, read for the group)
+  ansible.windows.win_share:
+    name: "{{ dirsync_share_name }}"
+    path: "{{ dirsync_share_path }}"
+    description: "Directory connector install (GG_DirSync_Admins)"
+    read: "{{ domain_netbios }}\\{{ dirsync_group }}"
+    full: "Administrators"
+    state: present

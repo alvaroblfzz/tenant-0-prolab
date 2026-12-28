@@ -1,0 +1,23 @@
+---
+# E09 (obj-08) — runas as the leaked domain user on WS01.
+# jmolina (the domain account whose password leaks in the helpdesk desk-visit log
+# on WS01, readable by dortega) is a normal user: no WinRM, not a local admin, and DENIED network logon
+# to WS01, so its credential is useless from the Kali (SMB, WinRM). The only way
+# to USE it is runas from dortega's WinRM shell (e.g. RunasCs, logon type 2). The
+# identity is the gate twice:
+#   * the obj-08 loot is a folder on WS01 readable ONLY by jmolina;
+#   * the weak local service PurpleLabUpdater can be reconfigured ONLY by jmolina
+#     (role e10_lateral), so SYSTEM on WS01 also goes through runas.
+runas_user: jmolina
+domain_netbios: CORP
+
+flag_e09: "{{ ctf_flags.e09_runas | default('TENANT0{dev-e09_runas}') }}"
+# jmolina's local working folder on WS01 (the finance director's workstation copy).
+e09_dir: 'C:\PurpleLab\Finance'
+e09_flag_file_name: 'budget-forecast-2026.txt'
+
+# jmolina's domain password, leaked in the helpdesk desk-visit log on WS01
+# (readable by GG_Helpdesk, i.e. by dortega's WinRM shell).
+runas_password: "{{ (usuarios_passwords | default({}))[runas_user] | default(usuarios_password | default('CHANGE_AT_DEPLOY')) }}"
+helpdesk_group: GG_Helpdesk
+helpdesk_dir: 'C:\PurpleLab\Helpdesk'

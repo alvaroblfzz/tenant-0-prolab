@@ -1,0 +1,24 @@
+---
+# obj-05 — root on WEB01 through a tenant backup hook, and the first DOMAIN
+# credential (svc-webbackup) the node keeps for its backups.
+web_deploy_dir: /opt/purplelab/web
+backup_hooks_dir: "{{ web_deploy_dir }}/hosting/hooks"
+backup_tenant_uid: 33            # www-data inside the php:apache tenant images
+backup_script: /usr/local/sbin/ptl-tenant-backup
+backup_log: /var/log/ptl-tenant-backup.log
+backup_schedule_minutes: 2
+
+# Where the node ships its tenant archives: FS01's HostingBackups share. By IP:
+# WEB01 sits in the DMZ and does not use the domain's DNS.
+backup_fs_ip: "10.10.10.30"
+backup_share: HostingBackups
+
+# The domain account the node authenticates with (CORP\svc-webbackup). Its
+# password is random per lab (servicios_passwords in the deploy group_vars) and
+# MUST match what ad-estructura.yml sets.
+backup_domain: CORP
+backup_user: svc-webbackup
+backup_password: "{{ (servicios_passwords | default({}))['svc-webbackup'] | default(servicios_password | default('CHANGE_AT_DEPLOY')) }}"
+
+flag_web01: "{{ ctf_flags.web01_root | default('TENANT0{dev-web01_root}') }}"
+flag_web01_file: /root/flag.txt

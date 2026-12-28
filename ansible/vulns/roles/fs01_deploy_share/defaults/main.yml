@@ -1,0 +1,17 @@
+---
+# obj-06 — FS01's over-shared deployment share (first domain pivot).
+deploy_share_name: Deploy
+deploy_share_path: 'C:\Shares\Deploy'
+backups_share_name: HostingBackups
+backups_share_path: 'C:\Shares\HostingBackups'
+domain_netbios: CORP
+
+# The node account WEB01 uses to ship its tenant archives (obj-05 loot).
+backup_user: svc-webbackup
+
+# dortega's AD password: the AutoLogon account of the WS01 image build. Same value
+# the DC sets (role smbwinrm_share); the deploy sets it from group_vars.
+dortega_user: dortega
+dortega_password: 'Helpdesk2019!'
+
+flag_fs01_share: "{{ ctf_flags.fs01_share | default('TENANT0{dev-fs01_share}') }}"

@@ -1,0 +1,45 @@
+---
+# Install a oneshot unit that adds the lab routes via GW01 at boot.
+# `ip route replace` is idempotent and interface-agnostic (the egress NIC is
+# derived from the on-link gateway), so VirtualBox/VMware NIC names don't matter.
+
+- name: Install the lab-routes script (retries until GW01 is on-link)
+  ansible.builtin.template:
+    src: ptl-lab-routes.sh.j2
+    dest: /usr/local/sbin/ptl-lab-routes.sh
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Reload and restart lab routes
+
+- name: Install the lab-routes oneshot unit
+  ansible.builtin.template:
+    src: ptl-lab-routes.service.j2
+    dest: /etc/systemd/system/ptl-lab-routes.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload and restart lab routes
+
+- name: Install the lab-routes self-heal timer
+  ansible.builtin.template:
+    src: ptl-lab-routes.timer.j2
+    dest: /etc/systemd/system/ptl-lab-routes.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload and restart lab routes
+
+- name: Enable and start the lab-routes unit
+  ansible.builtin.systemd:
+    name: ptl-lab-routes.service
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Enable and start the lab-routes self-heal timer
+  ansible.builtin.systemd:
+    name: ptl-lab-routes.timer
+    enabled: true
+    state: started
+    daemon_reload: true

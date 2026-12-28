@@ -1,0 +1,10 @@
+---
+# obj-11/obj-12 — AddSelf -> WriteDACL on the domain root -> DCSync.
+domain_netbios: CORP
+dirsync_user: lromero
+dirsync_group: GG_DirSync_Admins
+
+# obj-11 proof: a DC01 share only the group can read (a member's NEW logon sees it).
+dirsync_share_name: 'DirSync$'
+dirsync_share_path: 'C:\Shares\DirSync'
+flag_dirsync: "{{ ctf_flags.dc01_addself | default('TENANT0{dev-dc01_addself}') }}"

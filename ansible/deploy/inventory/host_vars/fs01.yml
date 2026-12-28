@@ -1,0 +1,12 @@
+---
+# FS01 (lite and ampliado). Windows Server, domain member: the file server.
+# Its shares are the first domain pivot (Deploy -> dortega, obj-06) and the
+# landing spot of WEB01's tenant backups (HostingBackups); local admin on it is the
+# second pivot, through the targeted Kerberoast of svc-filesync (obj-10).
+lab_gateway: "10.10.10.1"
+win_lab_routes:
+  - { dest: "10.10.20.0", mask: "255.255.255.0" }   # users
+  - { dest: "10.10.50.0", mask: "255.255.255.0" }   # dmz (WEB01 ships its backups here)
+ou_equipo: Servidores
+grupo_admins_locales: GG_Admins_Servidores
+lab_ip: "10.10.10.30"   # its address on the lab network (forced if the box did not set it)

@@ -1,0 +1,9 @@
+---
+# WEB01 lives in the DMZ. Route the other lab subnets (incl. the edge, so the
+# web foothold can reverse-shell to the attacker) via GW01's DMZ address.
+lab_gateway: "10.10.50.1"
+lab_routes:
+  - "10.10.10.0/24"   # servers (the backup job pushes to FS01)
+  - "10.10.20.0/24"   # users
+  - "10.10.40.0/24"   # storage
+  - "10.50.0.0/24"    # edge (reverse shell to Kali)

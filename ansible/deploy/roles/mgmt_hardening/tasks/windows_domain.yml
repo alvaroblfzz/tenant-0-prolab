@@ -1,0 +1,26 @@
+---
+# DC01: the domain accounts the boxes left with world-known passwords.
+#   * CORP\Administrator - the prep play set it to "vagrant" before the promo;
+#   * CORP\vagrant       - the box's admin, migrated into AD by the first promo
+#                          (BUILTIN\Administrators: DC admin + replication rights).
+# Other DCs share these accounts, so only DC01 rotates them.
+- name: Check whether the domain was already rotated
+  ansible.builtin.stat:
+    path: "{{ ptl_secret_dir }}/hardened-{{ inventory_hostname }}"
+  delegate_to: localhost
+  register: mgmt_marker
+
+- name: Rotate the domain management accounts
+  ansible.builtin.include_tasks: rotate.yml
+  vars:
+    mgmt_new_password: "{{ ptl_mgmt_password }}"
+    mgmt_rotate_body: |
+      Import-Module ActiveDirectory
+      $pw = ConvertTo-SecureString '__PW__' -AsPlainText -Force
+      foreach ($n in 'Administrator', 'vagrant') {
+          $u = Get-ADUser -Filter "SamAccountName -eq '$n'" -ErrorAction SilentlyContinue
+          if ($u) { Set-ADAccountPassword -Identity $u -Reset -NewPassword $pw }
+      }
+  when:
+    - not mgmt_marker.stat.exists
+    - ptl_mgmt_password | length > 0

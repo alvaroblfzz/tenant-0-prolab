@@ -1,0 +1,9 @@
+---
+# WS01 foothold (obj-07). The flag is injected by Ansible in the real deployment;
+# this dev value matches scoreboard/flags.sample.json -> obj-07.
+winrm_member: 'CORP\dortega'
+winrm_local_group: "Remote Management Users"
+
+flag_smbwinrm: "{{ ctf_flags.ws01_foothold | default('TENANT0{dev-ws01_foothold}') }}"
+flag_dir: 'C:\PurpleLab'
+flag_file: 'C:\PurpleLab\foothold.txt'

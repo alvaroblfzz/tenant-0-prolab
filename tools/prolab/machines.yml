@@ -1,0 +1,47 @@
+# ProLab roster: every machine of the downloadable lab, its hostname, network and
+# the objectives (flags) that live on it. tools/prolab/build.py turns this into the
+# network map (docs/img/network-map.svg), the scoreboard's machine list and its
+# objective -> machine mapping, and the machines table in README.md.
+# Edit here, then run:  python3 tools/prolab/build.py   (CI runs it with --check).
+
+lab:
+  name: Tenant 0
+  tagline: From a client website on shared hosting to the provider's domain.
+  level: Intermediate to advanced
+  entry: 10.50.0.1 (EDGE / WAN)
+  domain: corp.purplelab.internal
+
+networks:
+  - {id: edge,    name: EDGE / WAN, cidr: 10.50.0.0/24,  note: "The player's Kali. Reaches WEB01 :80 and :3000 only"}
+  - {id: dmz,     name: DMZ,        cidr: 10.10.50.0/24, note: "The shared-hosting node"}
+  - {id: hosting, name: HOSTING,    cidr: 172.18.0.0/16, note: "Docker bridge 'web' on WEB01: the tenants and the provider's public site"}
+  - {id: servers, name: SERVERS,    cidr: 10.10.10.0/24, note: "Domain controllers, file server and database server"}
+  - {id: users,   name: USERS,      cidr: 10.10.20.0/24, note: "Employee workstations"}
+  - {id: storage, name: STORAGE,    cidr: 10.10.40.0/24, note: "Backups (extended profile)", profile: ampliado}
+
+# group: who owns the box (drawn as a column in the hosting network).
+# service: the docker compose service in web/docker-compose.yml (its `hostname:`
+# must match). objectives: scoreboard ids of the flags that live on the machine.
+machines:
+  - {hostname: KC-DASH01,     group: KronoCapital (bank),      network: hosting, os: linux,   detail: Grafana,                 role: Client dashboards,        service: grafana,      objectives: [obj-01]}
+  - {hostname: MS-PORTAL01,   group: Medisync (health),        network: hosting, os: linux,   detail: PHP / Apache,            role: Member portal,            service: medisync,     objectives: [obj-02]}
+  - {hostname: AE-OPS01,      group: AetherIndustrial (OT),    network: hosting, os: linux,   detail: PHP / Apache,            role: Operations console,       service: aether,       objectives: [obj-03]}
+  - {hostname: MS-DB01,       group: Medisync (health),        network: hosting, os: linux,   detail: MariaDB 11,              role: Member database,          service: health-db,    objectives: [obj-04]}
+  - {hostname: WEB01,         group: Tenant 0 (provider),     network: dmz,     os: linux,   detail: Ubuntu 24.04 + Docker,   role: Shared-hosting node,      ip: 10.10.50.10,       objectives: [obj-05]}
+  - {hostname: FS01,          group: corp.purplelab.internal,  network: servers, os: windows, detail: Windows Server,          role: File server,              ip: 10.10.10.30,       objectives: [obj-06, obj-10]}
+  - {hostname: WS01,          group: corp.purplelab.internal,  network: users,   os: windows, detail: Windows 10,              role: Workstation,              ip: 10.10.20.101,      objectives: [obj-07, obj-08, obj-09]}
+  - {hostname: DC01,          group: corp.purplelab.internal,  network: servers, os: windows, detail: Windows Server,          role: Domain controller,        ip: 10.10.10.10,       objectives: [obj-11, obj-12, obj-13]}
+  # Extended profile (PROFILE=ampliado): bonus routes. obj-14/15 live on DC01 but
+  # are reached through WS02 (svc-deploy), so they are listed on WS02.
+  - {hostname: WS02,          group: corp.purplelab.internal,  network: users,   os: windows, detail: Windows 10,              role: Workstation,              ip: 10.10.20.102,      objectives: [obj-14, obj-15], profile: ampliado}
+  - {hostname: DC02,          group: corp.purplelab.internal,  network: servers, os: windows, detail: Windows Server + AD CS,  role: DC and CA,                ip: 10.10.10.11,       objectives: [obj-16], profile: ampliado}
+  - {hostname: MSSQL01,       group: corp.purplelab.internal,  network: servers, os: windows, detail: Windows Server + SQL Server Express, role: Database server,          ip: 10.10.10.20,       objectives: [obj-17], profile: ampliado}
+
+# Hosts without a flag: they are on the map (a scan finds them) but owning them
+# is not an objective.
+others:
+  - {hostname: KC-WWW01,      group: KronoCapital (bank),      network: hosting, os: linux,   detail: PHP / Apache,            role: Public website,           service: bank-site}
+  - {hostname: PL-WWW01,      group: Tenant 0 (provider),     network: hosting, os: linux,   detail: PHP / Apache,            role: Provider public site,     service: portal}
+  - {hostname: PL-PROXY01,    group: Tenant 0 (provider),     network: hosting, os: linux,   detail: nginx,                   role: "Front proxy (:80)",      service: proxy}
+  - {hostname: GW01,          group: infrastructure,           network: edge,    os: linux,   detail: Ubuntu 24.04 + nftables, role: Gateway, firewall, scoreboard, ip: 10.50.0.1, scope: out}
+  - {hostname: BKP01,         group: corp.purplelab.internal,  network: storage, os: windows, detail: Windows Server,          role: Backup server,            ip: 10.10.40.20,       profile: ampliado}

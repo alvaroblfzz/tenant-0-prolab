@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Tenant 0 — lab addresses of a Linux VM on VMware (Vagrant shell provisioner, as root).
+#
+# On VirtualBox, Vagrant configures the lab NICs itself (private_network). On VMware the
+# lab networks are LAN segments, which Vagrant knows nothing about, so this script does it:
+#   ptl-linux-net.sh <mac>=<ip>/<prefix> [...] [--isolate-nat]
+#
+# Each NIC is found by its MAC (fixed in the Vagrantfile), never by its name: VMware's PCI
+# order can change the ethN names. The addresses go into their own netplan file, so they
+# survive a reboot.
+#
+# --isolate-nat: on VirtualBox every VM has a private NAT; on VMware all of them share ONE
+# NAT network (vmnet8), so a player who owns WEB01 could reach the domain controller
+# directly and skip the pivots. This drops all traffic with the other VMs of that network
+# (the host, the gateway and the DHCP server still work). The Windows VMs do the same with
+# their firewall (tools/ptl-win-ip.ps1). Safe to run again.
+# =============================================================================
+set -euo pipefail
+
+NETPLAN=/etc/netplan/60-ptl-lab.yaml
+ISOLATE=0
+PAIRS=()
+for a in "$@"; do
+  if [[ "$a" == "--isolate-nat" ]]; then ISOLATE=1; else PAIRS+=("$a"); fi
+done
+(( ${#PAIRS[@]} )) || { echo "usage: $0 <mac>=<ip>/<prefix> [...] [--isolate-nat]" >&2; exit 2; }
+
+# --- 1. addresses -------------------------------------------------------------------
+tmp=$(mktemp)
+{
+  echo "# Managed by tools/ptl-linux-net.sh (Tenant 0 on VMware)."
+  echo "network:"
+  echo "  version: 2"
+  echo "  ethernets:"
+  i=0
+  for p in "${PAIRS[@]}"; do
+    i=$((i+1))
+    printf '    ptl-lab%d:\n      match:\n        macaddress: "%s"\n      dhcp4: false\n      optional: true\n      addresses: ["%s"]\n' \
+      "$i" "${p%%=*}" "${p#*=}"
+  done
+} > "$tmp"
+up() { ip -4 -o addr show | grep -qF " $1 "; }
+all_up() { local p; for p in "${PAIRS[@]}"; do up "${p#*=}" || return 1; done; }
+if ! cmp -s "$tmp" "$NETPLAN" || ! all_up; then
+  install -m 600 "$tmp" "$NETPLAN"
+  netplan apply
+  echo "[PTL] lab addresses written to $NETPLAN"
+fi
+rm -f "$tmp"
+
+missing=()
+for p in "${PAIRS[@]}"; do
+  ip="${p#*=}"
+  for _ in $(seq 1 30); do
+    up "$ip" && continue 2
+    sleep 1
+  done
+  missing+=("$ip (NIC ${p%%=*})")
+done
+if (( ${#missing[@]} )); then
+  echo "[PTL] these lab addresses did not come up: ${missing[*]}" >&2
+  ip -br link >&2
+  exit 1
+fi
+echo "[PTL] lab addresses up: ${PAIRS[*]#*=}"
+
+# --- 2. no VM-to-VM traffic over the shared NAT network -------------------------------
+(( ISOLATE )) || exit 0
+cat > /usr/local/sbin/ptl-nat-guard <<'PY'
+#!/usr/bin/env python3
+"""Drop all traffic with the other VMs of VMware's shared NAT network (vmnet8).
+
+Written by tools/ptl-linux-net.sh. Blackhole routes for every address of the NAT subnet
+except this VM, the host (first address), the gateway, the DNS and the DHCP server.
+"""
+import ipaddress
+import json
+import subprocess
+import sys
+import time
+
+
+def peer_networks(own, allowed):
+    """Smallest list of networks covering own's subnet minus own and the allowed hosts."""
+    iface = ipaddress.ip_interface(own)
+    net = iface.network
+    # network, first host (the PC), last host (VMware's DHCP) and broadcast stay reachable
+    keep = {net[0], net[1], net[-2], net[-1], iface.ip}
+    keep |= {a for a in map(ipaddress.ip_address, allowed) if a in net}
+    out, start = [], None
+    for host in net:
+        if host in keep:
+            if start is not None:
+                out += ipaddress.summarize_address_range(start, host - 1)
+                start = None
+        elif start is None:
+            start = host
+    return [str(n) for n in out]
+
+
+def run(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def main():
+    for _ in range(60):                     # at boot, wait for the NAT address
+        routes = json.loads(run("ip", "-j", "-4", "route", "show", "default").stdout or "[]")
+        routes = [r for r in routes if r.get("gateway") and r.get("dev")]
+        if routes:
+            dev, gateway = routes[0]["dev"], routes[0]["gateway"]
+            info = json.loads(run("ip", "-j", "-4", "addr", "show", "dev", dev).stdout or "[]")
+            own = [f'{a["local"]}/{a["prefixlen"]}' for i in info for a in i.get("addr_info", [])]
+            if own:
+                break
+        time.sleep(3)
+    else:
+        print("[PTL] no NAT address found: nothing to isolate")
+        return 0
+    dns = run("resolvectl", "dns", dev).stdout.split()
+    allowed = [gateway] + [d for d in dns if d.count(".") == 3]
+    peers = peer_networks(own[0], allowed)
+    for net in peers:
+        run("ip", "route", "replace", "blackhole", net)
+    run("sysctl", "-qw", f"net.ipv6.conf.{dev}.disable_ipv6=1")
+    print(f"[PTL] {dev} ({own[0]}): no traffic with the other VMs of the NAT network")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+PY
+chmod 755 /usr/local/sbin/ptl-nat-guard
+cat > /etc/systemd/system/ptl-nat-guard.service <<'U'
+[Unit]
+Description=Tenant 0: no VM-to-VM traffic over the management (NAT) network
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ptl-nat-guard
+
+[Install]
+WantedBy=multi-user.target
+U
+systemctl daemon-reload
+systemctl enable -q ptl-nat-guard.service
+systemctl restart ptl-nat-guard.service
+journalctl -u ptl-nat-guard.service -n 10 -o cat --no-pager | grep -F '[PTL]' | tail -1 || true

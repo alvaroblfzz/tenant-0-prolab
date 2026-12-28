@@ -1,0 +1,145 @@
+---
+# E16 — MSSQL01 foothold (ampliado module, on MSSQL01). T1505.001 / T1059 / T1134.001.
+#
+# WEAKNESS: svc-inventory (looted from WS01's LSA secrets, obj-09) is a low-priv SQL
+# login that holds IMPERSONATE on the sysadmin login `sa`. A player connects as it
+# (Windows auth), runs `EXECUTE AS LOGIN = 'sa'` to become sysadmin, enables and
+# runs xp_cmdshell, and reads the flag as the SQL service account (LocalSystem).
+# No route to Domain Admin — this is a self-contained SQL foothold that fills in
+# the MSSQL01 roadmap scenario. The inventory agent writing to the asset database
+# on the company SQL server is the realistic hook.
+# Mitigation: no IMPERSONATE grants to low-priv logins, keep xp_cmdshell disabled,
+# run the engine under a least-privilege service account, monitor sqlservr.exe
+# spawning a shell.
+#
+# IMPORTANT: this role installs and configures SQL Server and could NOT be
+# runtime-tested in the build environment (no Windows/MSSQL). It is wrapped in
+# block/rescue so a failure here is NON-FATAL and never aborts the rest of the
+# ampliado provisioning. Runs on MSSQL01 (ampliado only; the mssql01 play matches
+# no host in lite). It has not been through a live build yet: expect to adjust it on the first one,
+# starting with mssql_installer_url (Microsoft rotates the download links).
+
+- name: E16 — MSSQL01 foothold (optional module; isolated, failures are non-fatal)
+  block:
+
+    - name: Check whether the SQL Server service already exists
+      ansible.windows.win_service_info:
+        name: "{{ mssql_service_name }}"
+      register: e16_svc
+      failed_when: false
+
+    - name: Download SQL Server Express (full self-contained package)
+      ansible.windows.win_get_url:
+        url: "{{ mssql_installer_url }}"
+        dest: "{{ mssql_installer_dest }}"
+      when: not (e16_svc.exists | default(false))
+
+    - name: Extract the SQL Server Express package
+      ansible.windows.win_powershell:
+        script: |
+          Start-Process -FilePath '{{ mssql_installer_dest }}' `
+            -ArgumentList '/Q','/x:{{ mssql_extract_dir }}' -Wait -NoNewWindow
+          $Ansible.Changed = $true
+      args:
+        creates: "{{ mssql_extract_dir }}\\SETUP.EXE"
+      when: not (e16_svc.exists | default(false))
+
+    - name: Install the SQL Engine (default instance, mixed mode, service as LocalSystem, TCP 1433)
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process -FilePath '{{ mssql_extract_dir }}\SETUP.EXE' -Wait -NoNewWindow -PassThru `
+            -ArgumentList '/Q','/ACTION=Install','/FEATURES=SQLENGINE',
+              '/INSTANCENAME={{ mssql_instance }}','/IACCEPTSQLSERVERLICENSETERMS',
+              '/SECURITYMODE=SQL','/SAPWD={{ mssql_sa_password }}',
+              '/SQLSVCACCOUNT=NT AUTHORITY\SYSTEM',
+              '/SQLSYSADMINACCOUNTS=BUILTIN\Administrators',
+              '/TCPENABLED=1','/UPDATEENABLED=0'
+          # 0 = success, 3010 = success + reboot pending. Anything else is a failure.
+          if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) {
+              throw "SQL Server setup failed with exit code $($p.ExitCode)"
+          }
+          $Ansible.Changed = $true
+      when: not (e16_svc.exists | default(false))
+
+    - name: Allow SQL Server inbound on TCP 1433
+      ansible.windows.win_powershell:
+        script: |
+          if (-not (Get-NetFirewallRule -DisplayName 'PurpleLab MSSQL 1433' -ErrorAction SilentlyContinue)) {
+              New-NetFirewallRule -DisplayName 'PurpleLab MSSQL 1433' -Direction Inbound `
+                -Protocol TCP -LocalPort 1433 -Action Allow | Out-Null
+              $Ansible.Changed = $true
+          } else { $Ansible.Changed = $false }
+
+    - name: Wire the scenario — svc-inventory login + IMPERSONATE sa (xp_cmdshell stays OFF)
+      ansible.windows.win_powershell:
+        script: |
+          $ErrorActionPreference = 'Stop'
+          $cs  = 'Server=localhost;Integrated Security=True;TrustServerCertificate=True'
+          $sql = @'
+          IF SUSER_ID('{{ mssql_lowpriv_login }}') IS NULL
+              CREATE LOGIN [{{ mssql_lowpriv_login }}] FROM WINDOWS;
+          ALTER LOGIN [{{ mssql_sysadmin_login }}] ENABLE;
+          ALTER LOGIN [{{ mssql_sysadmin_login }}] WITH PASSWORD = N'{{ mssql_sa_password }}';
+          GRANT IMPERSONATE ON LOGIN::[{{ mssql_sysadmin_login }}] TO [{{ mssql_lowpriv_login }}];
+          EXEC sp_configure 'show advanced options', 1; RECONFIGURE;
+          EXEC sp_configure 'xp_cmdshell', 0; RECONFIGURE;
+          '@
+          $conn = New-Object System.Data.SqlClient.SqlConnection $cs
+          $conn.Open()
+          $cmd = $conn.CreateCommand(); $cmd.CommandText = $sql; [void]$cmd.ExecuteNonQuery()
+          $conn.Close()
+          $Ansible.Changed = $true
+
+    - name: Create the flag folder on MSSQL01
+      ansible.windows.win_file:
+        path: "{{ flag_e16_dir }}"
+        state: directory
+
+    - name: Drop the MSSQL flag (read via xp_cmdshell as the SQL service account)
+      ansible.windows.win_copy:
+        dest: "{{ flag_e16_file }}"
+        content: |
+          MSSQL01 — DBA notes (RESTRICTED)
+          Reached by impersonating sa and running xp_cmdshell as the service account.
+          {{ flag_e16 }}
+
+    - name: Remove inherited permissions from the flag
+      ansible.windows.win_acl_inheritance:
+        path: "{{ flag_e16_file }}"
+        state: absent
+        reorganize: false
+
+    - name: Allow only Administrators + SYSTEM to read the flag
+      # The SQL engine runs as LocalSystem, so xp_cmdshell (as SYSTEM) can read it;
+      # a low-priv shell or a network identity cannot. Reading it proves the SQL RCE.
+      ansible.windows.win_acl:
+        path: "{{ flag_e16_file }}"
+        user: "{{ item }}"
+        rights: FullControl
+        type: allow
+        state: present
+      loop:
+        - "BUILTIN\\Administrators"
+        - "NT AUTHORITY\\SYSTEM"
+
+  rescue:
+    - name: E16 MSSQL setup did not finish — leave an organizer marker (non-fatal)
+      ansible.windows.win_copy:
+        dest: 'C:\PurpleLab\mssql-SETUP-INCOMPLETE.txt'
+        content: |
+          E16 (MSSQL01 foothold) did not complete on this run. This module installs
+          SQL Server and could not be runtime-tested when written, so it is isolated
+          and does NOT block the rest of the lab. Most likely cause: the installer
+          URL (mssql_installer_url) is stale or unreachable — set it to a valid
+          SQLEXPR_x64_ENU.exe (full package) or a locally cached copy, then re-run:
+            ansible-playbook -i <inv> ansible/vulns/vulns.yml --limit mssql01
+          Then verify: the service "{{ mssql_service_name }}" is running, svc-inventory
+          can log in, and `GRANT IMPERSONATE ON LOGIN::sa TO [CORP\svc-inventory]` is set.
+      ignore_errors: true
+
+    - name: Report E16 did not finish (continue the run)
+      ansible.builtin.debug:
+        msg: >-
+          E16 (MSSQL01) did not finish; the core chain is unaffected. See
+          C:\PurpleLab\mssql-SETUP-INCOMPLETE.txt on MSSQL01 and re-run the mssql01 play.

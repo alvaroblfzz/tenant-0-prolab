@@ -1,0 +1,26 @@
+---
+# Linux (gw01, web01): SSH by key only. The bento boxes are installed with
+# `ssh: allow-pw: yes` and the vagrant user's password is "vagrant" (with
+# passwordless sudo). Vagrant and the Ansible controller log in with per-VM keys.
+- name: SSH by key only (no password logins)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-ptl-keys-only.conf
+    content: |
+      # MANAGED BY ANSIBLE (role mgmt_hardening). The bento boxes accept password
+      # SSH as vagrant/vagrant (with passwordless sudo) and the lab's internal zones
+      # route freely, so from the pivot that would hand a player GW01 (every flag)
+      # or root on WEB01. Vagrant and Ansible use per-VM keys. sshd keeps the FIRST
+      # value it reads, and 00- sorts before the installer's 50-cloud-init.conf.
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart ssh
+
+- name: Check the resulting sshd configuration
+  ansible.builtin.command: sshd -t
+  changed_when: false
+
+- name: Apply the SSH change now
+  ansible.builtin.meta: flush_handlers

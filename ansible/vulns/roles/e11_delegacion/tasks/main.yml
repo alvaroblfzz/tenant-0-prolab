@@ -1,0 +1,110 @@
+---
+# E11 — constrained delegation with protocol transition (S4U). Abuse of Kerberos
+# delegation. Route A to Domain Admin (parallel to E12 -> E13, not in series).
+# INTENTIONAL WEAKNESS: svc-deploy is trusted for constrained delegation to the
+# DC's services (msDS-AllowedToDelegateTo = CIFS/HOST of dc01) AND is allowed to
+# use any authentication protocol (TrustedToAuthForDelegation). An attacker who
+# recovers svc-deploy's credential (looted from WS02, role e11_loot) runs Rubeus
+# s4u to impersonate a Domain Admin to CIFS/dc01 and reads the flag over SMB
+# (\\dc01\C$) -> effectively Domain Admin on the DC.
+# Mitigation: avoid protocol transition; scope delegation tightly (or use RBCD with
+# care); mark sensitive accounts "cannot be delegated"; prefer gMSA.
+#
+# Runs on DC01 with the local AD cmdlets. Needs ../vars/empresa.yml (raiz_dn,
+# dominio_fqdn) and ../vars/delegation.yml (svc_deploy_password).
+
+- name: Create the deployment service account svc-deploy (if missing)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $u = '{{ svc_deploy_user }}'
+      $p = '{{ svc_deploy_password }}'
+      $acc = Get-ADUser -Filter "SamAccountName -eq '$u'" -ErrorAction SilentlyContinue
+      if (-not $acc) {
+          New-ADUser -Name $u -SamAccountName $u `
+              -UserPrincipalName "$u@{{ svc_deploy_upn_suffix }}" `
+              -Path "OU=Servicios,{{ raiz_dn }}" `
+              -AccountPassword (ConvertTo-SecureString $p -AsPlainText -Force) `
+              -Enabled $true -PasswordNeverExpires $true `
+              -Description 'Deployment service (pushes packages to endpoints)'
+          $Ansible.Changed = $true
+      } else {
+          Set-ADAccountPassword -Identity $u -Reset -NewPassword (ConvertTo-SecureString $p -AsPlainText -Force)
+          $Ansible.Changed = $false
+      }
+  no_log: true
+
+- name: Register an SPN on svc-deploy so it can perform S4U (WEAKNESS enabler)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $u = '{{ svc_deploy_user }}'
+      $spn = '{{ svc_deploy_spn }}'
+      $acc = Get-ADUser -Identity $u -Properties servicePrincipalName
+      if ($acc.servicePrincipalName -notcontains $spn) {
+          Set-ADUser -Identity $u -ServicePrincipalNames @{Add=$spn}
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Configure constrained delegation to the DC services (WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $u = '{{ svc_deploy_user }}'
+      $want = @('{{ svc_deploy_delegate_to | join("','") }}')
+      $acc = Get-ADUser -Identity $u -Properties 'msDS-AllowedToDelegateTo'
+      $cur = @($acc.'msDS-AllowedToDelegateTo')
+      $need = $want | Where-Object { $cur -notcontains $_ }
+      if ($need) {
+          Set-ADUser -Identity $u -Add @{'msDS-AllowedToDelegateTo'=$need}
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Allow svc-deploy to use any authentication protocol (protocol transition, WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $u = '{{ svc_deploy_user }}'
+      $acc = Get-ADUser -Identity $u -Properties TrustedToAuthForDelegation
+      if (-not $acc.TrustedToAuthForDelegation) {
+          Set-ADAccountControl -Identity $u -TrustedToAuthForDelegation $true
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Create the flag folder on DC01
+  ansible.windows.win_file:
+    path: "{{ flag_e11_dir }}"
+    state: directory
+
+- name: Drop the delegation flag on DC01
+  ansible.windows.win_copy:
+    dest: "{{ flag_e11_file }}"
+    content: "{{ flag_e11 }}\n"
+
+- name: Remove inherited permissions from the flag
+  ansible.windows.win_acl_inheritance:
+    path: "{{ flag_e11_file }}"
+    state: absent
+    reorganize: false
+
+- name: Allow only Administrators to read the flag
+  ansible.windows.win_acl:
+    path: "{{ flag_e11_file }}"
+    user: "BUILTIN\\Administrators"
+    rights: FullControl
+    type: allow
+    state: present
+
+- name: Allow SYSTEM to access the flag
+  ansible.windows.win_acl:
+    path: "{{ flag_e11_file }}"
+    user: "NT AUTHORITY\\SYSTEM"
+    rights: FullControl
+    type: allow
+    state: present

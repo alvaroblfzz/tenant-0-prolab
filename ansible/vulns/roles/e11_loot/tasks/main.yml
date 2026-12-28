@@ -1,0 +1,45 @@
+---
+# E11 — delegation LOOT on the furthest workstation (WS02 in ampliado, WS01 in
+# lite). A deploy-agent service, disabled after a migration, still logs on as
+# svc-deploy: Windows stores a service's logon password as the LSA secret
+# _SC_<service> (HKLM\SECURITY\Policy\Secrets), readable by SYSTEM. The player,
+# already SYSTEM / local admin there (WS02, reached with WS01's adm-dortega loot), dumps it and abuses
+# svc-deploy's constrained delegation (role e11_delegacion) and its GenericAll
+# over pserrano (role e08_sebackup).
+# Mitigation: never configure services (or tasks) to run as accounts trusted for
+# delegation with a stored password; use gMSA; remove stale service accounts.
+#
+# Needs ../vars/delegation.yml (svc_deploy_password).
+
+- name: Plant the deploy-agent service that logs on as svc-deploy (LSA-secret LOOT, WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $svc  = '{{ deploy_loot_service_name }}'
+      $u    = '{{ svc_deploy_member }}'
+      $p    = '{{ svc_deploy_password }}'
+      $bin  = '{{ deploy_loot_service_binpath }}'
+      $existing = Get-CimInstance Win32_Service -Filter "Name='$svc'" -ErrorAction SilentlyContinue
+      if (-not $existing) {
+          $out = & sc.exe create $svc binPath= "$bin" obj= "$u" password= "$p" start= disabled DisplayName= "{{ deploy_loot_service_display }}"
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe create failed ($LASTEXITCODE): $out" }
+          $Ansible.Changed = $true
+      } else {
+          # Re-store the credential every run: the password is random per lab, so a
+          # re-provisioned lab must keep the LSA secret equal to the AD password.
+          $out = & sc.exe config $svc obj= "$u" password= "$p"
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe config failed ($LASTEXITCODE): $out" }
+          $Ansible.Changed = $false
+      }
+  no_log: true
+
+- name: Remove the retired scheduled-task loot (older builds)
+  ansible.windows.win_powershell:
+    script: |
+      $task = '{{ deploy_loot_retired_task }}'
+      if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
+          Unregister-ScheduledTask -TaskName $task -Confirm:$false
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }

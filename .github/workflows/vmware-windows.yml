@@ -1,0 +1,29 @@
+name: vmware-windows
+
+# The Windows half of the VMware option on a real Windows (Windows PowerShell 5.1, the real
+# registry and the real Vagrant VMware Utility). Only when one of its files changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ptl-vmware.ps1"
+      - "tools/ptl-win-ip.ps1"
+      - "tools/tests/test-vmware-windows.ps1"
+      - ".github/workflows/vmware-windows.yml"
+  pull_request:
+    paths:
+      - "tools/ptl-vmware.ps1"
+      - "tools/ptl-win-ip.ps1"
+      - "tools/tests/test-vmware-windows.ps1"
+      - ".github/workflows/vmware-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  utility:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vagrant's utility finds Workstation 26H1
+        shell: powershell
+        run: ./tools/tests/test-vmware-windows.ps1

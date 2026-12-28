@@ -1,0 +1,126 @@
+name: deploy-validate
+
+# Static validation for the downloadable CTF's Vagrant+Ansible provisioning and
+# the Packer image skeleton. No VMs or Docker: it only parses, renders and
+# validates, so it is fast and runs on every change under ansible/ or packer/.
+on:
+  push:
+    paths:
+      - "ansible/**"
+      - "packer/**"
+      - "tools/*.py"
+      - "Vagrantfile"
+      - "tools/*.ps1"
+      - "tools/*.sh"
+      - "tools/diagnose.tsv"
+      - "tools/tests/**"
+      - "lab.ps1"
+      - "lab.sh"
+      - "tools/prolab/**"
+      - "web/**"
+      - "scoreboard/web/**"
+      - "README.md"
+      - "docs/img/network-map.svg"
+      - ".github/workflows/deploy-validate.yml"
+  pull_request:
+    paths:
+      - "ansible/**"
+      - "packer/**"
+      - "tools/*.py"
+      - "Vagrantfile"
+      - "tools/*.ps1"
+      - "tools/*.sh"
+      - "tools/diagnose.tsv"
+      - "tools/tests/**"
+      - "lab.ps1"
+      - "lab.sh"
+      - "tools/prolab/**"
+      - "web/**"
+      - "scoreboard/web/**"
+      - "README.md"
+      - "docs/img/network-map.svg"
+  workflow_dispatch:
+
+jobs:
+  # Blocking: catches YAML/Jinja regressions, a broken firewall ruleset, a flag
+  # count that drifts from 13 (lite) / 17 (ampliado), and playbook syntax drift.
+  # Ansible is the release GW01 installs (ansible/requirements.txt): that package
+  # brings the collections the playbooks use (microsoft.ad, ansible.windows,
+  # community.general), so the checks run with the same versions as the lab.
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nftables
+          python3 -m pip install --quiet -r ansible/requirements.txt pyyaml jinja2
+      - name: Render + ruleset checks
+        run: python3 tools/validate-deploy.py .
+      # The flags role must give every run of a lab the SAME flags (saved in .vagrant/ptl),
+      # or re-applying one play desyncs the scoreboard. Runs the real role on two local hosts.
+      - name: Flags stay the same between runs
+        run: bash tools/tests/test-flags-persist.sh
+      # The ProLab views (network map, scoreboard machines, README table) are
+      # generated from tools/prolab/machines.yml; fail if they drift from it or
+      # if a container's hostname / an objective's machine disagrees with it.
+      - name: ProLab roster in sync
+        run: python3 tools/prolab/build.py --check
+      # Vagrantfile on VirtualBox and on VMware, lab.sh's choice between them, and the isolation
+      # of the VMs on VMware's shared NAT (stubbed Vagrant, no VMs).
+      - name: VirtualBox and VMware options
+        run: bash tools/tests/test-providers.sh
+      # The Windows wrapper (lab.ps1) and its helpers parse, and the freeze watchdog's
+      # decision logic behaves (pwsh ships on the runner; nothing touches VirtualBox).
+      - name: PowerShell scripts parse + watchdog tests
+        shell: pwsh
+        run: ./tools/tests/test-powershell.ps1
+      # The Linux/macOS wrapper (lab.sh) retries a transient failure (a dropped WinRM
+      # session, a download timeout) but never a real task failure; fake vagrant, no VMs.
+      - name: lab.sh retry layer
+        run: bash tools/tests/test-wrapper-retry.sh
+      # Weakness roles are applied through ansible/vulns/guarded_role.yml: one that fails is
+      # recorded and the run goes on, and summary.yml fails the run at the very end.
+      - name: Guarded weakness roles (toy roles, no VMs)
+        run: bash tools/tests/test-guarded-role.sh
+      - name: Which Ubuntu box the lab uses
+        run: bash tools/tests/test-linux-box.sh
+      # The lab runs with the collections inside the pinned package, not the newest
+      # ones. A module or an option that release does not have would only fail in the VMs.
+      - name: The pinned Ansible has every module and option the playbooks use
+        run: |
+          python3 tools/controller-collections.py ansible/requirements.yml
+          python3 tools/tests/test-collections.py
+      - name: Ansible syntax-check
+        run: |
+          for pb in \
+            ansible/deploy/site.yml \
+            ansible/deploy/deploy.yml \
+            ansible/vulns/vulns.yml \
+            packer/provision-web01.yml ; do
+            echo "== syntax-check $pb =="
+            ansible-playbook --syntax-check "$pb"
+          done
+
+  # Blocking: the OVA/prebuilt-image path. `packer validate` shells out to
+  # ansible-playbook (the ansible provisioner invokes it even at validate time),
+  # so Ansible must be on PATH before Packer runs.
+  packer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ansible (required by `packer validate`)
+        run: python3 -m pip install --quiet -r ansible/requirements.txt
+      - name: Install Packer
+        run: |
+          wget -O- https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
+          sudo apt-get update
+          sudo apt-get install -y packer
+      - name: packer fmt + init + validate
+        working-directory: packer
+        run: |
+          packer fmt -check -diff .
+          packer init .
+          packer validate .

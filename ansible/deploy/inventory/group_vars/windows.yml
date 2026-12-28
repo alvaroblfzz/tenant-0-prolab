@@ -1,0 +1,31 @@
+---
+# WinRM connection for the challenge Windows hosts (Vagrant boxes).
+# The Vagrant `ansible` provisioner forwards each box's WinRM port and sets
+# ansible_host/ansible_port in the inventory it generates; these vars add the
+# connection style and the box's default credentials.
+#
+# VERIFY ON FIRST BOOT: Vagrant's ansible provisioner does not auto-configure
+# WinRM the way it does SSH. If a Windows host is unreachable, confirm the box
+# actually forwards 5985/5986, and that ansible_user/ansible_password below match
+# the box (gusztavvargadr boxes use vagrant/vagrant).
+ansible_connection: winrm
+ansible_user: vagrant
+# Factory password until mgmt_hardening rotates this host (marker in .vagrant/ptl/),
+# then this host's management password: the DOMAIN one on DCs (their logins are
+# domain accounts), and a password of its own on each member (LAPS-style, generated
+# by the Vagrantfile in .vagrant/ptl/mgmt-password-<vm>). Members never share the
+# domain value, so a SAM dump on one of them is not a domain-admin hash.
+ptl_mgmt_host_password: "{{ ptl_mgmt_password if inventory_hostname in (groups['dcs'] | default([])) else (lookup('ansible.builtin.file', ptl_secret_dir ~ '/mgmt-password-' ~ inventory_hostname, errors='ignore') | default('', true) | trim) }}"
+ansible_password: "{{ ptl_mgmt_host_password if (ptl_mgmt_host_password and (ptl_secret_dir ~ '/hardened-' ~ inventory_hostname) is file) else 'vagrant' }}"
+ansible_winrm_transport: basic
+ansible_winrm_server_cert_validation: ignore
+ansible_winrm_scheme: http
+
+# Give WinRM room during the domain join: microsoft.ad.membership reboots the
+# member, and on a slow host (VirtualBox nested under Hyper-V, "snail mode") the
+# default 30 s read timeout expires mid-reconnect, so the host is reported
+# UNREACHABLE ("Read timed out") even though the join itself is fine. A plain
+# `vagrant provision` then recovers, but these timeouts let the first run settle
+# on its own. read_timeout MUST be greater than operation_timeout (pywinrm).
+ansible_winrm_operation_timeout_sec: 120
+ansible_winrm_read_timeout_sec: 150

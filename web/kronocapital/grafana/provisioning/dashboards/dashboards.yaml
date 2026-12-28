@@ -1,0 +1,16 @@
+# Grafana dashboard provisioning — load the KronoCapital "managed services" board
+# from disk at startup (no manual import). The board carries an operations note
+# that leaks the Medisync tenant portal credential (the next step in the chain).
+apiVersion: 1
+
+providers:
+  - name: KronoCapital
+    orgId: 1
+    folder: ""
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards

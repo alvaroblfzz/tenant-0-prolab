@@ -1,0 +1,4 @@
+---
+# E10 preparation (DC01 side). adm_dortega_password comes from vars/lateral.yml
+# (shared with the WS01 service whose stored logon password is the LSA loot).
+adm_dortega_user: adm-dortega

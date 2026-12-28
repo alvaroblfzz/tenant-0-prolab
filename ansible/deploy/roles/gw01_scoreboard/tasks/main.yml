@@ -1,0 +1,55 @@
+---
+# GW01 — deploy the scoreboard container with THIS deployment's key (flags.json),
+# generated from ctf_flags. The key stays outside the web root and is never served.
+# Idempotent.
+
+- name: Install Docker engine and the compose plugin
+  ansible.builtin.apt:
+    name:
+      - docker.io
+      - docker-compose-v2
+    state: present
+    update_cache: true
+
+- name: Ensure Docker is running
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Create the deploy directory
+  ansible.builtin.file:
+    path: "{{ scoreboard_deploy_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy the scoreboard sources to GW01
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../scoreboard/"
+    dest: "{{ scoreboard_deploy_dir }}/"
+
+# The container serves PHP as www-data (uid 33) and the file is bind-mounted with the
+# host's owner and mode, so root:root 0640 made every submission answer "config" and
+# no flag ever validated. It stays outside the web root (never served over HTTP) and
+# GW01 is not reachable by players, so world-readable is enough.
+- name: Render this deployment's key (objective -> flag), outside the web root
+  ansible.builtin.template:
+    src: flags.json.j2
+    dest: "{{ scoreboard_deploy_dir }}/flags.json"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Render a compose override that mounts the real key and sets the port
+  ansible.builtin.template:
+    src: compose.override.yml.j2
+    dest: "{{ scoreboard_deploy_dir }}/docker-compose.override.yml"
+    mode: "0644"
+
+- name: Build and start the scoreboard
+  ansible.builtin.command:
+    cmd: docker compose up -d --build
+    chdir: "{{ scoreboard_deploy_dir }}"
+  changed_when: true

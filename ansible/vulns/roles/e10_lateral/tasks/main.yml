@@ -1,0 +1,125 @@
+---
+# E10 (obj-09) — LOCAL ESCALATION ON WS01 + LSA LOOT. T1543.003 / T1003.004.
+# WEAKNESS 1 (chosen vector): a service with WEAK PERMISSIONS. Its DACL grants the
+# domain user jmolina (the finance director, "allowed to restart the updater") the
+# right to change its configuration (SERVICE_CHANGE_CONFIG) and start/stop it, so
+# a process running AS jmolina can repoint its binPath to a command and start it
+# -> it runs as LocalSystem. dortega's WinRM shell (obj-07) cannot; the player
+# first runs as jmolina with the password from the helpdesk log (RunasCs, obj-08).
+# Any user can read the service's DACL (sc.exe sdshow) and see jmolina's SID there.
+# WEAKNESS 2 (lateral loot): a disabled maintenance service logs on as
+# CORP\adm-dortega (local admin of WS01 and WS02, enrolls certificates in
+# ampliado), so Windows keeps its password as the LSA secret _SC_<service>. After
+# escalating to SYSTEM, the player dumps it (secretsdump / mimikatz
+# lsadump::secrets) and reuses it against WS02 or for AD CS (ampliado obj-16).
+# WEAKNESS 3 (the loot that leads on): a disabled inventory-agent service logs on
+# as CORP\svc-inventory, also kept as an LSA secret. svc-inventory has GenericWrite
+# over svc-filesync (role e17_targeted_roast) = the targeted Kerberoast (obj-10).
+# The obj-09 flag sits in an Administrators-only folder.
+# Mitigation: least-privilege service DACLs; never run services as admin accounts
+# with a stored password (gMSA); remove stale service accounts.
+
+- name: Create the service binary folder
+  ansible.windows.win_file:
+    path: 'C:\PurpleLab\svc'
+    state: directory
+
+- name: Create the "PurpleLabUpdater" service (if missing)
+  ansible.windows.win_powershell:
+    script: |
+      $svc = '{{ weak_service_name }}'
+      if (-not (Get-Service -Name $svc -ErrorAction SilentlyContinue)) {
+          New-Service -Name $svc -BinaryPathName '{{ weak_service_binpath }}' -DisplayName '{{ weak_service_display }}' -StartupType Manual | Out-Null
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Weaken the service DACL so ONLY jmolina can reconfigure it (WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $svc = '{{ weak_service_name }}'
+      $sid = ([System.Security.Principal.NTAccount]'{{ weak_service_editor }}').Translate([System.Security.Principal.SecurityIdentifier]).Value
+      # SY/BA as default; IU/SU/AU may only query (AU lets a network logon such as
+      # dortega's WinRM shell read the DACL); jmolina may change config + start/stop.
+      $editor = "(A;;CCDCLCSWRPWPLOCRRC;;;$sid)"
+      $sddl = 'D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;CCLCSWLOCRRC;;;AU)' + $editor
+      $actual = (& sc.exe sdshow $svc) -join ''
+      $broad = $actual -match '\(A;;[A-Z]*DC[A-Z]*;;;(AU|IU|BU|WD)\)'
+      if ($broad -or ($actual -notmatch [regex]::Escape($editor))) {
+          & sc.exe sdset $svc $sddl | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe sdset failed for $svc" }
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Plant the maintenance service that logs on as adm-dortega (LSA-secret LOOT, WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $svc  = '{{ loot_service_name }}'
+      $u    = '{{ adm_dortega_member }}'
+      $p    = '{{ adm_dortega_password }}'
+      $bin  = '{{ loot_service_binpath }}'
+      $existing = Get-CimInstance Win32_Service -Filter "Name='$svc'" -ErrorAction SilentlyContinue
+      if (-not $existing) {
+          $out = & sc.exe create $svc binPath= "$bin" obj= "$u" password= "$p" start= disabled DisplayName= "{{ loot_service_display }}"
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe create failed ($LASTEXITCODE): $out" }
+          $Ansible.Changed = $true
+      } else {
+          # Re-store the credential every run: the password is random per lab, so a
+          # re-provisioned lab must keep the LSA secret equal to the AD password.
+          $out = & sc.exe config $svc obj= "$u" password= "$p"
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe config failed ($LASTEXITCODE): $out" }
+          $Ansible.Changed = $false
+      }
+  no_log: true
+
+- name: Remove the retired scheduled-task loot (older builds)
+  ansible.windows.win_powershell:
+    script: |
+      $task = '{{ loot_retired_task }}'
+      if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
+          Unregister-ScheduledTask -TaskName $task -Confirm:$false
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Plant the inventory-agent service that logs on as svc-inventory (LSA-secret LOOT, WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $svc  = '{{ inventory_service_name }}'
+      $u    = '{{ inventory_member }}'
+      $p    = '{{ inventory_password }}'
+      $bin  = '{{ inventory_service_binpath }}'
+      $existing = Get-CimInstance Win32_Service -Filter "Name='$svc'" -ErrorAction SilentlyContinue
+      if (-not $existing) {
+          $out = & sc.exe create $svc binPath= "$bin" obj= "$u" password= "$p" start= disabled DisplayName= "{{ inventory_service_display }}"
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe create failed ($LASTEXITCODE): $out" }
+          $Ansible.Changed = $true
+      } else {
+          $out = & sc.exe config $svc obj= "$u" password= "$p"
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe config failed ($LASTEXITCODE): $out" }
+          $Ansible.Changed = $false
+      }
+  no_log: true
+
+- name: Drop the obj-09 flag, readable only by local administrators
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $dir = '{{ flag_ws01_system_dir }}'
+      $f   = '{{ flag_ws01_system_file }}'
+      $body = "{{ flag_ws01_system }}`n"
+      $changed = $false
+      if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null; $changed = $true }
+      $cur = if (Test-Path -LiteralPath $f) { Get-Content -LiteralPath $f -Raw } else { $null }
+      if ($cur -ne $body) { Set-Content -LiteralPath $f -Value $body -NoNewline -Encoding ASCII; $changed = $true }
+      & icacls.exe $dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "icacls failed on $dir" }
+      & icacls.exe (Join-Path $dir '*') /reset /T /C /Q | Out-Null
+      $Ansible.Changed = $changed
+

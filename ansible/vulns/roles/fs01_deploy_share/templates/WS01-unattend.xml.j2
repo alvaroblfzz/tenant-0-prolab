@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tenant 0 (PurpleLab) - WS01 build answer file (Windows 10, oobeSystem pass)
+  Owner: Systems / helpdesk. Used by the imaging stick for the finance floor.
+  Build tag: {{ flag_fs01_share }}
+  TODO(helpdesk): stop using a personal account for the first-logon setup.
+-->
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <ComputerName>WS01</ComputerName>
+      <TimeZone>Romance Standard Time</TimeZone>
+      <RegisteredOrganization>PurpleLab</RegisteredOrganization>
+      <OOBE>
+        <HideEULAPage>true</HideEULAPage>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <ProtectYourPC>3</ProtectYourPC>
+      </OOBE>
+      <AutoLogon>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Domain>{{ domain_netbios }}</Domain>
+        <Username>{{ dortega_user }}</Username>
+        <Password>
+          <Value>__PASSWORD_B64__</Value>
+          <PlainText>false</PlainText>
+        </Password>
+      </AutoLogon>
+      <FirstLogonCommands>
+        <SynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <CommandLine>powershell -ExecutionPolicy Bypass -File \\FS01\Deploy\Scripts\first-logon.ps1</CommandLine>
+          <Description>Helpdesk first-logon setup (printers, drives, WinRM for remote support)</Description>
+        </SynchronousCommand>
+      </FirstLogonCommands>
+    </component>
+  </settings>
+</unattend>

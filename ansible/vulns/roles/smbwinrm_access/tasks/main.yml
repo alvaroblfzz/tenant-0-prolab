@@ -1,0 +1,46 @@
+---
+# WS01 foothold (obj-07). T1021.006 (WinRM).
+# INTENTIONAL WEAKNESS: the support technician dortega (NOT an admin) is a member
+# of WS01's local "Remote Management Users" group. Its AD password leaks ONLY in
+# the WS01 answer file on FS01's Deploy share (obj-06), so that share is the one
+# door to WS01: evil-winrm as dortega = an UNPRIVILEGED shell. From here the next
+# step is runas as jmolina (obj-08).
+# Mitigation: restrict who is in Remote Management Users and keep credentials out
+# of answer files and scripts.
+
+- name: Add dortega to WS01's "Remote Management Users" group (WEAKNESS)
+  ansible.windows.win_group_membership:
+    name: "{{ winrm_local_group }}"
+    members:
+      - "{{ winrm_member }}"
+    state: present
+
+- name: Create the foothold flag folder
+  ansible.windows.win_file:
+    path: "{{ flag_dir }}"
+    state: directory
+
+- name: Drop the foothold flag (readable once you have dortega's WinRM shell)
+  ansible.windows.win_copy:
+    dest: "{{ flag_file }}"
+    content: "{{ flag_smbwinrm }}\n"
+
+# Reprovisioned labs: older builds shipped an anonymous IIS upload site on WS01
+# (a second door to WS01 whose app pool held SeImpersonate). Retire it so the
+# Deploy-share leak stays the only way in. No-op on a fresh build.
+- name: Retire the old IIS upload site, app pool, folder and firewall rule
+  ansible.windows.win_powershell:
+    script: |
+      $changed = $false
+      Import-Module WebAdministration -ErrorAction SilentlyContinue
+      if (Get-Module WebAdministration) {
+          if (Test-Path 'IIS:\Sites\PortalUpload') { Remove-Website -Name 'PortalUpload'; $changed = $true }
+          if (Test-Path 'IIS:\AppPools\PortalUpload') { Remove-WebAppPool -Name 'PortalUpload'; $changed = $true }
+      }
+      if (Test-Path -LiteralPath 'C:\inetpub\portal-upload') {
+          Remove-Item -LiteralPath 'C:\inetpub\portal-upload' -Recurse -Force
+          $changed = $true
+      }
+      $rules = Get-NetFirewallRule -DisplayName 'PurpleLab Portal Upload *' -ErrorAction SilentlyContinue
+      if ($rules) { $rules | Remove-NetFirewallRule; $changed = $true }
+      $Ansible.Changed = $changed

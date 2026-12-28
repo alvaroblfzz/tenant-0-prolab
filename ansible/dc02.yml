@@ -1,0 +1,70 @@
+# Convierte DC02 en el segundo controlador del dominio.
+# Requisitos: DC02 con IP 10.10.10.11, DNS 10.10.10.10 y WinRM abierto
+# (en el lab lo deja hecho Vagrant), y el dominio ya creado con dominio.yml.
+# Uso: ansible-playbook dc02.yml --ask-vault-pass
+
+- name: Convertir DC02 en segundo controlador de dominio
+  hosts: dc02
+  gather_facts: false
+  tasks:
+    - name: Teclado español y zona horaria de Madrid
+      ansible.windows.win_powershell:
+        script: |
+          $l = Get-WinUserLanguageList
+          $l[0].InputMethodTips.Clear()
+          $l[0].InputMethodTips.Add('0C0A:0000040A')
+          Set-WinUserLanguageList $l -Force
+          Set-TimeZone -Id "Romance Standard Time"
+
+    - name: Cambiar el nombre a DC02
+      ansible.windows.win_hostname:
+        name: DC02
+      register: nombre
+
+    - name: Reiniciar si ha cambiado el nombre
+      ansible.windows.win_reboot:
+      when: nombre.reboot_required
+
+    - name: Instalar el rol de Active Directory
+      ansible.windows.win_feature:
+        name: AD-Domain-Services
+        include_management_tools: true
+
+    - name: Unir al dominio y promover a controlador (reinicia DC02)
+      microsoft.ad.domain_controller:
+        dns_domain_name: corp.purplelab.internal
+        domain_admin_user: Administrator@corp.purplelab.internal
+        domain_admin_password: "{{ domain_admin_password }}"
+        safe_mode_password: "{{ dsrm_password }}"
+        install_dns: true
+        state: domain_controller
+        reboot: true
+        # La promoción a DC reinicia y tarda; 10 min (por defecto) se queda corto
+        # en un host lento.
+        reboot_timeout: 1800
+
+    # Vagrant gives every VM a NAT adapter for its own management (10.0.2.15 on
+    # VirtualBox, a vmnet8 address on VMware: any adapter but the lab one). A
+    # DC registers that address (and IPv6) in the domain DNS; from a member, 10.0.2.15
+    # is ITSELF, so joining the domain fails with "user name or password is
+    # incorrect". Keep only the lab IP in DNS. Vagrant/deploy runs only.
+    - name: Que el DNS del dominio solo anuncie la IP del lab (no la NAT de Vagrant)
+      when: ctf_vagrant_run | default(false)
+      ansible.windows.win_powershell:
+        script: |
+          $lab = '{{ lab_ip }}'
+          $z   = '{{ dns_zone | default("corp.purplelab.internal") }}'
+          $all = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object IPAddress -ne '127.0.0.1')
+          $labIf = ($all | Where-Object IPAddress -eq $lab).InterfaceIndex
+          $nat = @($all | Where-Object InterfaceIndex -ne $labIf | Select-Object -ExpandProperty InterfaceAlias -Unique)
+          if ($labIf -and $nat) { Set-DnsClient -InterfaceAlias $nat -RegisterThisConnectionsAddress $false }
+          Get-NetAdapter | ForEach-Object { Disable-NetAdapterBinding -Name $_.Name -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue }
+          dnscmd /ResetListenAddresses $lab | Out-Null
+          foreach ($n in '@', $env:COMPUTERNAME, 'DomainDnsZones', 'ForestDnsZones') {
+            Get-DnsServerResourceRecord -ZoneName $z -Name $n -ErrorAction SilentlyContinue |
+              Where-Object { ($_.RecordType -eq 'A' -and $_.RecordData.IPv4Address.ToString() -ne $lab) -or $_.RecordType -eq 'AAAA' } |
+              ForEach-Object { Remove-DnsServerResourceRecord -ZoneName $z -InputObject $_ -Force; $Ansible.Changed = $true }
+          }
+          Restart-Service DNS, Netlogon
+          ipconfig /registerdns | Out-Null
+          Start-Sleep -Seconds 15

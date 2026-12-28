@@ -1,0 +1,15 @@
+---
+# obj-10 (FS01 side) — svc-filesync is a local admin of FS01; the admin-only
+# directory-sync prep folder keeps lromero's credential, AES-encrypted with a key
+# that sits next to it.
+domain_netbios: CORP
+fs01_admin_member: 'CORP\svc-filesync'
+
+flag_fs01_admin: "{{ ctf_flags.fs01_admin | default('TENANT0{dev-fs01_admin}') }}"
+flag_fs01_dir: 'C:\PurpleLab'
+flag_fs01_file: 'C:\PurpleLab\fs01.txt'
+
+dirsync_dir: 'C:\ProgramData\PurpleLab\DirSync'
+dirsync_user: lromero
+dirsync_password: "{{ (usuarios_passwords | default({}))['lromero'] | default(usuarios_password | default('CHANGE_AT_DEPLOY')) }}"
+dirsync_group: GG_DirSync_Admins

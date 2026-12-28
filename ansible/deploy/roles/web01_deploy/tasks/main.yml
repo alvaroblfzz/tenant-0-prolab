@@ -1,0 +1,85 @@
+---
+# WEB01 — deploy the containerised web stack with this deployment's flags/creds.
+# Flags come from ctf_flags (set by the flags role, same set on every host).
+# Idempotent. The container build is the same one `docker compose up --build` runs
+# from web/ on any computer, so the sites can be tested without the lab.
+
+- name: Install Docker engine and the compose plugin
+  ansible.builtin.apt:
+    name:
+      - docker.io
+      - docker-compose-v2
+    state: present
+    update_cache: true
+
+- name: Ensure Docker is running
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Create the deploy directory
+  ansible.builtin.file:
+    path: "{{ web_deploy_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy the web/ challenge stack to WEB01
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../web/"
+    dest: "{{ web_deploy_dir }}/"
+
+- name: Render the deployment .env (flags + knobs the containers read)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ web_deploy_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: Inject the obj-01 flag into the bank Grafana dashboard (shown after sign-in)
+  # The entry point (obj-01): the player fingerprints Grafana 8.3.0, reads the admin
+  # password via CVE-2021-43798 (grafana.ini), signs in, and the provisioned
+  # "operations notes" dashboard shows this flag + the leaked Aether (and Medisync)
+  # logins.
+  # The flag lives in the dashboard JSON, which the container mounts; seed the real
+  # random flag before the build so the running board shows it.
+  ansible.builtin.replace:
+    path: "{{ web_deploy_dir }}/kronocapital/grafana/dashboards/kronocapital-managed.json"
+    regexp: "TENANT0\\{dev-bank-grafana\\}"
+    replace: "{{ ctf_flags.bank_grafana | default('TENANT0{dev-bank-grafana}') }}"
+
+- name: Inject the obj-04 flag into the health tenant DB (cross-tenant provider_exports)
+  # The shared-hosting isolation failure (obj-04): from a tenant web shell, the
+  # leaked provider manifest exposes the health tenant's DB credential, and a
+  # direct connection to health-db over the shared network dumps provider_exports
+  # -- a table the Medisync app never queries -- which carries the obj-04 flag.
+  ansible.builtin.replace:
+    path: "{{ web_deploy_dir }}/medisync/health-db/init.sql"
+    regexp: "TENANT0\\{dev-xtenant\\}"
+    replace: "{{ ctf_flags.xtenant | default('TENANT0{dev-xtenant}') }}"
+
+- name: Build and start the stack (a clean challenge state on every run)
+  # Every provisioning run hands out a NEW flag set and the per-lab secrets above,
+  # but the database (health-db) only reads its init.sql / env on an EMPTY data
+  # directory, and compose keeps a container's anonymous volumes when it recreates
+  # it. Re-provisioning over an older build would then serve stale flags and
+  # passwords. Recreate every container with fresh anonymous volumes so each run
+  # starts the web stack from its seeds. --remove-orphans drops the containers of
+  # the retired provider tools on a lab built before the AD-focused redesign.
+  ansible.builtin.command:
+    cmd: docker compose up -d --build --force-recreate --renew-anon-volumes --remove-orphans
+    chdir: "{{ web_deploy_dir }}"
+  changed_when: true
+
+- name: Reload the proxy so a changed vhost map takes effect on re-provision
+  # `docker compose up` above does NOT recreate the nginx proxy when only its
+  # bind-mounted default.conf changed, so a re-provision over an older build could
+  # leave it serving a stale vhost map (e.g. the bare IP reaching the wrong app).
+  # Recreate just the proxy (stateless) so it always runs the current config.
+  ansible.builtin.command:
+    cmd: docker compose up -d --force-recreate proxy
+    chdir: "{{ web_deploy_dir }}"
+  changed_when: true

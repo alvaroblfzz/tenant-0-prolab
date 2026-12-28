@@ -1,0 +1,24 @@
+# DNS de los controladores: cada uno pregunta primero al otro y luego a sí
+# mismo, y los dos reenvían al firewall las consultas de Internet.
+# Uso: ansible-playbook dns-dc.yml --ask-vault-pass
+- name: DNS de los controladores de dominio
+  hosts: dc01:dc02
+  gather_facts: false
+  vars:
+    dns_por_host:
+      dc01: [10.10.10.11, 127.0.0.1]
+      dc02: [10.10.10.10, 127.0.0.1]
+  tasks:
+    - name: Cada DC pregunta primero al otro y luego a sí mismo
+      ansible.windows.win_dns_client:
+        adapter_names: '*'
+        dns_servers: "{{ dns_por_host[inventory_hostname] }}"
+
+    - name: Reenviar al firewall las consultas de Internet
+      ansible.windows.win_powershell:
+        script: |
+          $f = @((Get-DnsServerForwarder).IPAddress | ForEach-Object { $_.IPAddressToString })
+          if ($f -notcontains '10.10.10.1') {
+            Set-DnsServerForwarder -IPAddress 10.10.10.1
+            $Ansible.Changed = $true
+          } else { $Ansible.Changed = $false }

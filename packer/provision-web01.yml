@@ -1,0 +1,15 @@
+---
+# Thin wrapper so Packer can apply the WEB01 web stack to the single host it boots.
+# Packer's ansible provisioner targets that host, so this uses `hosts: all`.
+#
+# This BAKES a fixed flag set into the image — OVAs can't do per-deploy random flags
+# (see packer/README.md). For image builds that is expected.
+- name: Provision WEB01 for a prebuilt image
+  hosts: all
+  become: true
+  gather_facts: true
+  vars_files:
+    - ../ansible/vars/empresa.yml
+  roles:
+    - flags          # generates a set; it gets baked into the image
+    - web01_deploy

@@ -1,0 +1,9 @@
+# robots.txt - tenant0.lab
+User-agent: *
+Disallow: /assets/
+
+# Web team: client sites do not go in this file or in the sitemap. Each one is
+# published on this same server under its own subdomain of tenant0.lab, and the
+# client decides whether it wants to be found.
+
+Sitemap: http://tenant0.lab/sitemap.xml

@@ -1,0 +1,27 @@
+---
+# E15 — AD CS ESC1 (ampliado STAR module, on DC02). Flag prefers this
+# deployment's random flag (ctf_flags, set by the flags role); the dev fallback
+# matches the ampliado scoreboard's bonus objective (obj-16).
+flag_e15: "{{ ctf_flags.e15_adcs | default('TENANT0{dev-e15}') }}"
+flag_e15_dir: 'C:\PurpleLab'
+flag_e15_file: 'C:\PurpleLab\adcs.txt'
+
+# Enterprise CA common name (co-located on DC02 in the lite+ampliado topology).
+adcs_ca_common_name: "PurpleLab-Issuing-CA"
+
+# The ESC1-vulnerable certificate template:
+#   * enrollee supplies the subject (SAN) -> you can request a cert for anyone;
+#   * Client Authentication EKU           -> the cert can be used to auth (PKINIT);
+#   * no manager approval                 -> issued immediately;
+#   * enrollment limited to ONE IT group  -> NOT Domain Users.
+esc1_template_name: "PurpleLabUser"
+esc1_template_display: "PurpleLab User (ESC1)"
+# Who may enroll: an IT group for the workstation admins' VPN/802.1X certificates.
+# Its only member is adm-dortega, whose password the player loots from WS01's LSA
+# secrets after SYSTEM (obj-08 runas -> PurpleLabUpdater, obj-09), so ESC1 is a route that
+# starts on WS01, not with the first domain credential. Broad enroll rights
+# (Domain Users, Authenticated Users, Everyone) are removed on every run.
+esc1_enroll_group: "GG_PKI_Enrollment"
+esc1_enroll_group_description: "IT: enrollment of user-auth certificates (VPN / 802.1X) for workstation admins"
+esc1_enroll_members:
+  - adm-dortega

@@ -1,0 +1,16 @@
+---
+# DC01 side of the WS01 foothold. dortega's AD password is set here; in the lab it
+# is random per lab (group_vars dortega_password) and its ONLY leak is the AutoLogon
+# block of the WS01 answer file on FS01's Deploy share (obj-06). This default only
+# covers a run of the role on its own.
+dortega_user: dortega
+dortega_password: 'Helpdesk2019!'
+
+# Retired: the old "Systems" recon share on the DC (FS01 is the file server now).
+smb_share_name: Systems
+smb_share_path: 'C:\Shares\Systems'
+
+# Retired: the runas loot used to be a DC share readable over SMB with jmolina's
+# credential (no runas needed). It lives on WS01 (role e09_runas).
+retired_finance_share: 'Finance$'
+retired_finance_path: 'C:\Shares\Finance'

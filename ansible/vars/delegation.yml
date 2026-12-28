@@ -1,0 +1,12 @@
+---
+# svc-deploy's password: shared between the DC (role e11_delegacion, which creates
+# the account with constrained delegation + protocol transition) and the furthest
+# workstation (role e11_loot, a disabled service that logs on as svc-deploy, whose
+# credential the player loots from the LSA secrets after the WS01 local privesc to
+# SYSTEM; ws02 in ampliado, ws01 in lite). STRONG on purpose: the intended path is to loot it from
+# LSA, not to crack it (its SPN makes it look Kerberoastable, but the password resists
+# offline cracking — there is no Kerberoast route). The Vagrant run overrides it with
+# a random per-lab value (ptl_svc_deploy_password in
+# ansible/deploy/inventory/group_vars/all.yml); the fixed fallback only serves a
+# playbook run on its own.
+svc_deploy_password: "{{ ptl_svc_deploy_password | default('D3pl0y-Svc-2026!qW') }}"

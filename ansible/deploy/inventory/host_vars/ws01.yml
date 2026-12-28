@@ -1,0 +1,10 @@
+---
+# WS01 (workstation, domain member). Route to the DC and the DMZ via
+# GW01's users address. Membership vars used by unir-dominio.yml.
+lab_gateway: "10.10.20.1"
+win_lab_routes:
+  - { dest: "10.10.10.0", mask: "255.255.255.0" }   # servers (DC01)
+  - { dest: "10.10.50.0", mask: "255.255.255.0" }   # dmz
+ou_equipo: Estaciones
+grupo_admins_locales: GG_Admins_Estaciones
+lab_ip: "10.10.20.101"   # its address on the lab network (forced if the box did not set it)

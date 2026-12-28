@@ -1,0 +1,32 @@
+---
+# E10 — chosen local-privesc vector: WEAK SERVICE PERMISSIONS (option A).
+# Only jmolina (leaked in the helpdesk desk log, usable on WS01 only through runas)
+# may reconfigure the service, so SYSTEM on WS01 goes through obj-08's runas.
+weak_service_editor: 'CORP\jmolina'
+weak_service_name: PurpleLabUpdater
+weak_service_display: "PurpleLab Endpoint Updater"
+weak_service_binpath: 'C:\PurpleLab\svc\updater.exe'
+
+# Disabled maintenance service that logs on as adm-dortega: Windows stores its
+# password as the LSA secret _SC_<service> = loot the player recovers after
+# escalating to SYSTEM. (Older builds used a scheduled task, whose credential sits
+# in the Credential Manager instead; a re-provision removes it.)
+loot_service_name: PurpleLabMaintenance
+loot_service_display: "PurpleLab Workstation Maintenance"
+loot_service_binpath: 'C:\PurpleLab\svc\maintenance.exe'
+loot_retired_task: PurpleLab-Agent
+adm_dortega_member: 'CORP\adm-dortega'
+
+# Second disabled service: the workstation inventory agent, logging on as
+# CORP\svc-inventory. Its LSA secret is the obj-09 loot that leads on: svc-inventory
+# holds GenericWrite over svc-filesync (targeted Kerberoast, obj-10).
+inventory_service_name: PurpleLabInventory
+inventory_service_display: "PurpleLab Inventory Agent"
+inventory_service_binpath: 'C:\PurpleLab\svc\inventory-agent.exe'
+inventory_member: 'CORP\svc-inventory'
+inventory_password: "{{ (servicios_passwords | default({}))['svc-inventory'] | default(servicios_password | default('CHANGE_AT_DEPLOY')) }}"
+
+# obj-09 proof: readable by local administrators only (SYSTEM on WS01).
+flag_ws01_system: "{{ ctf_flags.ws01_system | default('TENANT0{dev-ws01_system}') }}"
+flag_ws01_system_dir: 'C:\PurpleLab\Admin'
+flag_ws01_system_file: 'C:\PurpleLab\Admin\system.txt'

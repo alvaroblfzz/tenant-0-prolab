@@ -1,0 +1,7 @@
+# Ansible for the lab's controller (GW01) and for the checks in CI.
+#
+# One pinned release of the "ansible" package from PyPI. It brings ansible-core 2.20
+# and, inside the same package, the collections the playbooks use (requirements.yml
+# says which ones). Nothing is downloaded from Ansible Galaxy.
+ansible==13.8.0
+pywinrm

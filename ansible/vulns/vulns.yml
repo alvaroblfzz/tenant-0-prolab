@@ -1,0 +1,162 @@
+---
+# Applies the challenge weaknesses. Always runs (no toggles). One role per
+# scenario (see README.md). The client-site weaknesses (Grafana, Medisync,
+# AetherIndustrial) ship in the containers of web/ and are configured by the
+# deploy role web01_deploy. Order of the lite chain (13 objectives):
+#   obj-05 web01_backup_hook   WEB01 root via a tenant backup hook -> svc-webbackup
+#   obj-06 fs01_deploy_share   FS01 Deploy share: unattend.xml -> dortega
+#   obj-07 smbwinrm_*          WinRM to WS01 as dortega
+#   obj-08 e09_runas           helpdesk log -> jmolina -> runas
+#   obj-09 e10_lateral         jmolina's service -> SYSTEM -> LSA: svc-inventory
+#   obj-10 e17_targeted_roast  GenericWrite -> SPN -> Kerberoast svc-filesync
+#          fs01_admin_loot     svc-filesync = admin on FS01 -> lromero (AES key)
+#   obj-11 e18_dirsync_acl     lromero AddSelf -> GG_DirSync_Admins
+#   obj-12 e18 + e13_dcsync    WriteDacl on the domain -> DCSync -> decoy password
+#   obj-13 e14_persistence     forged PAC with a ghost group -> Tier-0 vault
+# The ampliado profile adds obj-14 (e11_delegacion, S4U) and obj-15 (e08_sebackup)
+# through svc-deploy on WS02, obj-16 (e15_adcs_esc1) and obj-17 (e16_mssql).
+
+- name: Per-deployment random flags
+  hosts: all
+  gather_facts: false
+  roles:
+    - flags
+
+- name: WEB01 weakness (host side)
+  hosts: web01
+  become: true
+  tasks:
+    - name: Plant the host weakness (a failure is recorded, the run goes on)
+      ansible.builtin.include_tasks: guarded_role.yml
+      loop:
+        - web01_backup_hook   # obj-05: tenant-writable backup hook run as root + the node's domain account
+      loop_control: { loop_var: ptl_role, label: "{{ ptl_role }}" }
+
+- name: Domain weaknesses (DC01)
+  hosts: dc01
+  gather_facts: false
+  vars_files:
+    - ../vars/empresa.yml
+    - ../vars/lateral.yml
+    - ../vars/delegation.yml
+  tasks:
+    - name: Plant the domain weaknesses (a failure is recorded, the run goes on)
+      ansible.builtin.include_tasks: guarded_role.yml
+      loop:
+        - smbwinrm_share      # dortega's AD password (leaked only in FS01's unattend.xml); retires old DC shares
+        - e10_admcred         # adm-dortega gets a DIFFERENT password (not the DA's)
+        - e17_targeted_roast  # svc-inventory GenericWrite -> svc-filesync (no SPN, weak password, legacy PSO) + lockout
+        - e18_dirsync_acl     # lromero AddSelf -> GG_DirSync_Admins -> WriteDacl on the domain root
+        - e13_dcsync          # retired account with reversible encryption: its password (the flag) only via DCSync/NTDS
+        - e14_persistence     # capstone: Tier-0 vault readable only by a ghost group RID (forged PAC)
+      loop_control: { loop_var: ptl_role, label: "{{ ptl_role }}" }
+
+- name: Extended routes on DC01 (ampliado only)
+  # svc-deploy (constrained delegation) and the SeBackup branch hang off WS02, which
+  # only exists in the ampliado profile: in lite neither the account nor its loot
+  # exists, so the ACL chain above is the only way to the domain.
+  hosts: "{{ 'dc01' if ('ws02' in groups['all']) else 'no_such_host' }}"
+  gather_facts: false
+  vars_files:
+    - ../vars/empresa.yml
+    - ../vars/delegation.yml
+  tasks:
+    - name: Plant the extended routes (a failure is recorded, the run goes on)
+      ansible.builtin.include_tasks: guarded_role.yml
+      loop:
+        - e11_delegacion      # obj-14: constrained delegation + protocol transition (S4U); creates svc-deploy
+        - e08_sebackup        # obj-15: svc-deploy GenericAll -> pserrano (Backup Operators) -> SeBackup -> LSA secret
+      loop_control: { loop_var: ptl_role, label: "{{ ptl_role }}" }
+
+- name: Retire the extended routes on a lite lab built before the redesign
+  # A lite lab re-provisioned over an older build still carries svc-deploy (S4U to
+  # DC01), pserrano in Backup Operators and svc-deploy's LSA secret on WS01: each a
+  # shortcut past the ACL chain. Remove them. No-op on a fresh lite build.
+  hosts: "{{ 'no_such_host' if ('ws02' in groups['all']) else 'dc01:ws01' }}"
+  gather_facts: false
+  tasks:
+    - name: Remove svc-deploy and pserrano's Backup Operators membership (DC01)
+      ansible.windows.win_powershell:
+        script: |
+          Import-Module ActiveDirectory
+          $changed = $false
+          if (Get-ADUser -Filter "SamAccountName -eq 'svc-deploy'") { Remove-ADUser -Identity svc-deploy -Confirm:$false; $changed = $true }
+          foreach ($g in 'S-1-5-32-551', 'S-1-5-32-580') {
+              if (Get-ADGroupMember -Identity $g | Where-Object SamAccountName -eq 'pserrano') {
+                  Remove-ADGroupMember -Identity $g -Members pserrano -Confirm:$false; $changed = $true
+              }
+          }
+          if (Get-Service -Name PurpleLabBackupSvc -ErrorAction SilentlyContinue) { & sc.exe delete PurpleLabBackupSvc | Out-Null; $changed = $true }
+          $Ansible.Changed = $changed
+      when: inventory_hostname == 'dc01'
+
+    - name: Remove the svc-deploy loot service (WS01)
+      ansible.windows.win_powershell:
+        script: |
+          if (Get-Service -Name PurpleLabDeployAgent -ErrorAction SilentlyContinue) {
+              & sc.exe delete PurpleLabDeployAgent | Out-Null; $Ansible.Changed = $true
+          } else { $Ansible.Changed = $false }
+      when: inventory_hostname == 'ws01'
+
+- name: FS01 shares and admin loot
+  hosts: fs01
+  gather_facts: false
+  vars_files:
+    - ../vars/empresa.yml
+  tasks:
+    - name: Plant the file-server weaknesses (a failure is recorded, the run goes on)
+      ansible.builtin.include_tasks: guarded_role.yml
+      loop:
+        - fs01_deploy_share   # obj-06: Deploy share readable by Domain Users (unattend.xml -> dortega) + HostingBackups
+        - fs01_admin_loot     # obj-10: svc-filesync local admin; lromero's AES-key credential
+      loop_control: { loop_var: ptl_role, label: "{{ ptl_role }}" }
+
+- name: WS01 foothold and local escalation
+  hosts: ws01
+  gather_facts: false
+  vars_files:
+    - ../vars/lateral.yml
+  tasks:
+    - name: Plant the workstation weaknesses (a failure is recorded, the run goes on)
+      ansible.builtin.include_tasks: guarded_role.yml
+      loop:
+        - smbwinrm_access     # obj-07: dortega in Remote Management Users -> WinRM shell (the only door)
+        - e09_runas           # obj-08: helpdesk log -> jmolina; no network logon -> runas is mandatory
+        - e10_lateral         # obj-09: service only jmolina can reconfigure -> SYSTEM; svc-inventory + adm-dortega loot
+      loop_control: { loop_var: ptl_role, label: "{{ ptl_role }}" }
+
+- name: Delegation loot (WS02, ampliado only)
+  # WS01's adm-dortega loot is local admin on WS02, which keeps svc-deploy's
+  # credential as an LSA secret (ampliado obj-14/obj-15).
+  hosts: "{{ 'ws02' if ('ws02' in groups['all']) else 'no_such_host' }}"
+  gather_facts: false
+  vars_files:
+    - ../vars/delegation.yml
+  tasks:
+    - name: Plant the delegation loot (a failure is recorded, the run goes on)
+      ansible.builtin.include_tasks: guarded_role.yml
+      loop:
+        - e11_loot            # disabled service logging on as svc-deploy -> LSA-secret loot
+      loop_control: { loop_var: ptl_role, label: "{{ ptl_role }}" }
+
+- name: AD CS ESC1 star module (DC02, ampliado only)
+  # dc02 only exists in the ampliado profile, so this play is skipped in lite.
+  # The role is isolated (block/rescue) so an AD CS hiccup never aborts the run.
+  hosts: dc02
+  gather_facts: false
+  roles:
+    - e15_adcs_esc1       # obj-16: Enterprise CA + ESC1 template enrollable only by GG_PKI_Enrollment (adm-dortega)
+
+- name: MSSQL01 foothold module (mssql01, ampliado only)
+  # mssql01 only exists in the ampliado profile, so this play is skipped in lite.
+  # The role installs SQL Server and is isolated (block/rescue) so a setup hiccup
+  # never aborts the run. svc-inventory (looted from WS01, obj-09) is the entry.
+  hosts: mssql01
+  gather_facts: false
+  roles:
+    - e16_mssql           # obj-17: svc-inventory -> IMPERSONATE sa -> xp_cmdshell RCE (no DA)
+
+# Run on its own (outside site.yml), nothing runs after this file: report here. Through
+# site.yml (ctf_vagrant_run) the summary comes last, after the management hardening.
+- import_playbook: summary.yml
+  when: not (ctf_vagrant_run | default(false))

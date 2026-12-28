@@ -1,0 +1,20 @@
+---
+# E11 — constrained delegation with protocol transition (S4U). DC01 side.
+# svc-deploy is a "deployment" service account configured with constrained
+# delegation (msDS-AllowedToDelegateTo) to the DC's CIFS/HOST services AND
+# "use any authentication protocol" (TrustedToAuthForDelegation = protocol
+# transition). Its password lives in ../vars/delegation.yml (the player loots it
+# from WS02 in E10's wake, see role e11_loot).
+svc_deploy_user: svc-deploy
+svc_deploy_upn_suffix: "{{ dominio_fqdn }}"
+svc_deploy_spn: "HTTP/deploy01.{{ dominio_fqdn }}"
+svc_deploy_delegate_to:
+  - "CIFS/dc01.{{ dominio_fqdn }}"
+  - "HOST/dc01.{{ dominio_fqdn }}"
+
+# Flag (DC01 side). Dev value matches scoreboard/flags.sample.json -> obj-14 (ampliado).
+# Readable only by Domain Admins: the player gets it by impersonating a DA to
+# CIFS/dc01 via S4U and reading it over SMB (\\dc01\C$).
+flag_e11: "{{ ctf_flags.e11_delegacion | default('TENANT0{dev-e11}') }}"
+flag_e11_dir: 'C:\PurpleLab'
+flag_e11_file: 'C:\PurpleLab\delegation.txt'

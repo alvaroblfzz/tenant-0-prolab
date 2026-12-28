@@ -1,0 +1,35 @@
+---
+# GW01 — router/firewall for the downloadable CTF (nftables).
+# Segments every lab network and publishes ONLY WEB01's web to the player's edge.
+# Rules match by SUBNET/IP (not interface name) so they survive VirtualBox/VMware
+# NIC renaming (eth1/enp0s8/...).
+
+# GW01's address on the edge (WAN) network — the single published entry point.
+gw01_edge_ip: "10.50.0.1"
+
+# WEB01 (in the DMZ) — the only host the edge can reach, and only on web ports.
+web01_dmz_ip: "10.10.50.10"
+# :80 = las webs de cliente y la del proveedor (nginx, por vhost); :3000 = el Grafana
+# del banco ("client dashboards", obj-01), publicado DIRECTO, sin proxy delante, como
+# tantos Grafana reales. Nada mas se reenvia (los puertos de prueba de WEB01 van a 127.0.0.1).
+# El lab es http-only; no se publica 443 (ver reject en la plantilla).
+web_ports: [80, 3000]
+
+# Zones.
+edge_subnet: "10.50.0.0/24"
+dmz_subnet: "10.10.50.0/24"
+internal_subnets:
+  - "10.10.10.0/24"   # servers
+  - "10.10.20.0/24"   # users
+  - "10.10.40.0/24"   # storage (ampliado)
+  - "10.10.50.0/24"   # dmz
+
+# Scoreboard container is published by GW01 to the edge (players submit flags).
+gw01_scoreboard_port: 8090
+
+# Management SSH (Vagrant provisioning).
+gw01_ssh_port: 22
+
+# Docker's default address pools — GW01 runs the scoreboard container, and the
+# policy-drop forward chain must let that bridge build and serve its port.
+docker_bridge_cidr: "172.16.0.0/12"

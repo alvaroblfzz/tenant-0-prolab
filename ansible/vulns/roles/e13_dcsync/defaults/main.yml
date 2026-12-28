@@ -1,0 +1,16 @@
+---
+# E13 (obj-12) — DCSync -> the flag only replication (or an NTDS.dit copy) shows.
+# A retired directory-sync account was left with "store password using reversible
+# encryption": AD then keeps its password in CLEARTEXT inside supplementalCredentials,
+# a secret attribute no LDAP query returns. Only directory replication (DCSync,
+# T1003.006) or an offline NTDS.dit + SYSTEM hive (T1003.003) yields it, e.g.
+# secretsdump's "ClearText passwords" section. The account's password IS the flag.
+# Dev value matches scoreboard/flags.sample.json -> obj-12.
+flag_e13: "{{ ctf_flags.e13_dcsync | default('TENANT0{dev-e13}') }}"
+e13_decoy_user: svc-legacysync
+e13_decoy_name: "Legacy directory sync (retired)"
+e13_decoy_description: "Retired 2019 directory connector. Kept disabled for the audit trail; its password is stored reversibly for the legacy connector."
+
+# Older builds dropped a DA-readable file instead; a reprovisioned lab removes it
+# so plain admin file access no longer yields obj-12.
+e13_retired_file: 'C:\PurpleLab\dcsync.txt'

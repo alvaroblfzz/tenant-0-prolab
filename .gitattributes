@@ -1,0 +1,15 @@
+# Keep Unix line endings for everything that runs inside the Linux VMs and
+# containers (shell scripts, templates, Dockerfiles, configs), even when the repo
+# is cloned on Windows with core.autocrlf=true: a CRLF breaks bash and many configs.
+* text=auto eol=lf
+
+# Windows-only scripts keep Windows line endings.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never touch.
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary

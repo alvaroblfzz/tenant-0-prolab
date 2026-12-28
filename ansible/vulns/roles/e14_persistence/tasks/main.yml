@@ -1,0 +1,101 @@
+---
+# E14 (obj-13) — persistence after domain compromise (capstone). T1558.001.
+# The final flag sits in a "Tier-0 vault" on DC01 whose NTFS ACL allows only the
+# SID of a group that does not exist (domain SID + a retired RID). No account can
+# be added to it, so the intended way in is to FORGE the authorization data: a
+# golden ticket (or a diamond ticket) built with krbtgt's key whose PAC adds that
+# RID, then read \\dc01\Vault$ with it. Either forgery works (see README). A DC
+# administrator could still take ownership of the folder, but that is a loud,
+# privileged change and not the technique this objective is about.
+# Mitigation: rotate krbtgt twice; alert on 4769 without 4768, RC4 tickets and
+# unexpected group SIDs in tickets; restrict and monitor DCSync.
+#
+# Runs on DC01 with the local AD cmdlets.
+
+- name: Plant the Tier-0 vault readable only by the ghost group (obj-13)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      Import-Module ActiveDirectory
+      $dir   = '{{ flag_e14_dir }}'
+      $file  = Join-Path $dir '{{ flag_e14_file_name }}'
+      $share = '{{ flag_e14_share }}'
+      $rid   = {{ flag_e14_ghost_rid }}
+      $ghost = '{0}-{1}' -f (Get-ADDomain).DomainSID.Value, $rid
+
+      # The RID must stay a ghost: no real principal may carry it.
+      $mapped = $true
+      try { ([System.Security.Principal.SecurityIdentifier]$ghost).Translate([System.Security.Principal.NTAccount]) | Out-Null }
+      catch { $mapped = $false }
+      if ($mapped) { throw "RID $rid is in use in this domain; set flag_e14_ghost_rid to an unused RID" }
+
+      $body = @'
+      PurpleLab Tier-0 vault
+      Access was granted by a group that no longer exists in Active Directory.
+      If you are reading this over SMB, your ticket's PAC said otherwise.
+
+      {{ flag_e14 }}
+      '@
+
+      # Unlock a vault locked by a previous run (the flag changes per deployment).
+      # BUILTIN\Administrators owns the folder and the file (default owner for
+      # objects an administrator creates on a server), and an owner may always
+      # rewrite the DACL, so: reset the folder, then the file, to inherit again.
+      New-Item -ItemType Directory -Force -Path $dir | Out-Null
+      & icacls.exe $dir /reset /C /Q | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "icacls /reset failed on $dir" }
+      if (Test-Path -LiteralPath $file) {
+          & icacls.exe $file /reset /C /Q | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "icacls /reset failed on $file" }
+      }
+      Set-Content -LiteralPath $file -Value $body -NoNewline -Encoding UTF8
+
+      # Hidden share; the NTFS ACL below is the real gate.
+      $desc = "Tier-0 vault. Read access: group RID $rid only (group retired from AD)."
+      if (-not (Get-SmbShare -Name $share -ErrorAction SilentlyContinue)) {
+          New-SmbShare -Name $share -Path $dir -ReadAccess 'Everyone' -Description $desc | Out-Null
+      } else {
+          Set-SmbShare -Name $share -Description $desc -Force
+      }
+
+      # Lock the file first, then the folder (protected DACLs, no inheritance from
+      # C:\PurpleLab): only the ghost group reads, SYSTEM keeps full control.
+      # icacls cannot do this: it refuses an ACE for a SID that maps to no account
+      # ("No mapping between account names and security IDs was done"), even written as
+      # *S-1-5-21-...  The DACLs are therefore written through .NET, which stores the
+      # raw SID as it is (the same way a SID left behind by a deleted account sits in
+      # an ACL). A fresh FileSecurity/DirectorySecurity carries only a DACL, so owner
+      # and group are untouched.
+      $ghostSid = New-Object System.Security.Principal.SecurityIdentifier($ghost)
+      $system   = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
+      $allow    = [System.Security.AccessControl.AccessControlType]::Allow
+      $fsr      = [System.Security.AccessControl.FileSystemRights]
+      $inherit  = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+      $noProp   = [System.Security.AccessControl.PropagationFlags]::None
+
+      $fileSec = New-Object System.Security.AccessControl.FileSecurity
+      $fileSec.SetAccessRuleProtection($true, $false)
+      $fileSec.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($ghostSid, $fsr::ReadAndExecute, $allow)))
+      $fileSec.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($system, $fsr::FullControl, $allow)))
+      (Get-Item -LiteralPath $file -Force).SetAccessControl($fileSec)
+
+      $dirSec = New-Object System.Security.AccessControl.DirectorySecurity
+      $dirSec.SetAccessRuleProtection($true, $false)
+      $dirSec.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($ghostSid, $fsr::ReadAndExecute, $inherit, $noProp, $allow)))
+      $dirSec.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($system, $fsr::FullControl, $inherit, $noProp, $allow)))
+      (Get-Item -LiteralPath $dir -Force).SetAccessControl($dirSec)
+
+      # Read the DACLs back: fail the deployment now, not at the player's first try.
+      foreach ($p in $file, $dir) {
+          $acl = Get-Acl -LiteralPath $p
+          $sids = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value })
+          if (-not ($sids -contains $ghost)) { throw "The ghost SID is not in the DACL of $p" }
+          if (@($sids | Where-Object { $_ -ne $ghost -and $_ -ne 'S-1-5-18' }).Count -ne 0) { throw "Unexpected principals in the DACL of ${p}: $($sids -join ', ')" }
+      }
+      $Ansible.Changed = $true
+  no_log: true
+
+- name: Remove the retired DA-readable flag file (obj-13 is bound to the forged PAC)
+  ansible.windows.win_file:
+    path: "{{ flag_e14_retired_file }}"
+    state: absent

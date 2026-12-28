@@ -1,0 +1,3 @@
+---
+# GW01 is the router/firewall itself (on every segment), so it needs no extra
+# routes. It runs gw01_firewall + gw01_scoreboard. Linux (SSH).

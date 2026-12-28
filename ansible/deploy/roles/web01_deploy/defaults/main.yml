@@ -1,0 +1,17 @@
+---
+# WEB01 deploy — brings up the containerised web stack (web/) with this
+# deployment's flags/creds injected. The healthy domain base and the AD-side
+# weaknesses live in their own playbooks; this role is the web/container half.
+# The host-side weakness of WEB01 (the tenant backup hook that runs as root,
+# obj-05) is applied later by the vulns role web01_backup_hook.
+web_deploy_dir: /opt/purplelab/web
+
+# --- Per-lab service secrets ---------------------------------------------------
+# Random per lab (Ansible `password` lookup, persisted on the controller next to
+# the lab management password) so nothing on the internal network keeps a compose
+# default that anyone can read in the repo. The health tenant's DB password is
+# leaked on purpose by the shared tenant manifest (cross-tenant, obj-04).
+web_secret_dir: "{{ ptl_secret_dir | default(playbook_dir ~ '/../../soluciones/secrets') }}/web"
+web_secret_spec: "length=24 chars=ascii_letters,digits"
+web_health_db_root_pass: "{{ lookup('ansible.builtin.password', web_secret_dir ~ '/healthdb_root ' ~ web_secret_spec) }}"
+web_health_db_pass: "{{ lookup('ansible.builtin.password', web_secret_dir ~ '/healthdb_health ' ~ web_secret_spec) }}"

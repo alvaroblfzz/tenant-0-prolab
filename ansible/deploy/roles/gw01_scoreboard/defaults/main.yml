@@ -1,0 +1,6 @@
+---
+# GW01 scoreboard — runs the flag-validation scoreboard, reachable by the player's
+# Kali from the EDGE network. GW01 is NOT compromisable by the player, so the key
+# (flags.json) lives here, outside the web root, and is never served over HTTP.
+scoreboard_deploy_dir: /opt/purplelab/scoreboard
+scoreboard_port: 8090

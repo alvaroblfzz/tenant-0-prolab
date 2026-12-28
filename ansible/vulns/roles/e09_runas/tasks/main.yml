@@ -1,0 +1,85 @@
+---
+# E09 (obj-08) — runas on WS01. INTENTIONAL WEAKNESS: the helpdesk keeps a
+# desk-visit log on the workstation, readable by the helpdesk group (so by dortega),
+# where a technician wrote down the temporary password he set for jmolina, who never
+# changed it. jmolina has no network logon to WS01 (SeDenyNetworkLogonRight) and no
+# WinRM, so the credential only works through runas from the low-privilege WinRM
+# shell (dortega, obj-07): a local interactive logon. The loot is jmolina's local finance folder, readable
+# by jmolina alone (not dortega, not Users), and it hints that jmolina may
+# reconfigure the PurpleLabUpdater service = the way to SYSTEM (e10_lateral).
+# Mitigation: never reuse leaked credentials, monitor 4648 (explicit-credential
+# logon) on the workstation, least privilege on services and folders.
+#
+# Runs on WS01. Requires jmolina to exist (ad-estructura.yml) and C:\PurpleLab
+# (role smbwinrm_access).
+
+- name: Helpdesk desk-visit log on WS01, readable by GG_Helpdesk (jmolina's password, WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $dir  = '{{ helpdesk_dir }}'
+      $file = Join-Path $dir 'desk-visits.log'
+      $grp  = '{{ domain_netbios }}\{{ helpdesk_group }}'
+      $body = @"
+      Helpdesk - desk visits on WS01 (finance floor)
+      ------------------------------------------------
+      2026-11-27  WS01  mgil       printer mapping lost after update - remapped \\FS01\Deploy drivers
+      2026-12-03  WS01  ecastro    Outlook profile rebuilt
+      2026-12-11  WS01  {{ runas_user }}    locked out after holidays. Reset at his desk.
+                                   Temporary password: {{ runas_password }}
+                                   (told him to change it; he hasn't yet - follow up)
+                                   NB: finance accounts can't log on to WS01 over the
+                                   network (hardening), only at the console / runas.
+      2026-12-12  WS01  {{ runas_user }}    "PurpleLabUpdater" keeps failing. Gave him the right
+                                   to restart/reconfigure it himself until the vendor fix.
+      "@
+      $changed = $false
+      if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null; $changed = $true }
+      $cur = if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Raw } else { $null }
+      if ($cur -ne $body) { Set-Content -LiteralPath $file -Value $body -NoNewline -Encoding UTF8; $changed = $true }
+      & icacls.exe $dir /inheritance:r /grant:r "${grp}:(OI)(CI)RX" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "icacls failed on $dir" }
+      & icacls.exe (Join-Path $dir '*') /reset /T /C /Q | Out-Null
+      $Ansible.Changed = $changed
+  no_log: true
+
+- name: Deny jmolina network logon to WS01 (the credential only works via runas)
+  ansible.windows.win_user_right:
+    name: SeDenyNetworkLogonRight
+    users:
+      - "{{ domain_netbios }}\\{{ runas_user }}"
+    action: add
+
+- name: Plant jmolina's finance folder on WS01, readable ONLY by jmolina (obj-08 loot)
+  ansible.windows.win_powershell:
+    script: |
+      $dir  = '{{ e09_dir }}'
+      $file = Join-Path $dir '{{ e09_flag_file_name }}'
+      $who  = '{{ domain_netbios }}\{{ runas_user }}'
+      $body = @'
+      Finance - CONFIDENTIAL (jmolina)
+      Draft 2026 budget. Personal working copy, do not circulate.
+
+      Note from IT (helpdesk): the endpoint updater service "PurpleLabUpdater"
+      keeps failing on this workstation. You can now reconfigure and restart it
+      yourself (sc.exe config / sc.exe start) until the vendor ships a fix.
+
+      {{ flag_e09 }}
+      '@
+      $changed = $false
+      if (-not (Test-Path -LiteralPath $dir)) {
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $changed = $true
+      }
+      $current = if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Raw } else { $null }
+      if ($current -ne $body) {
+          Set-Content -LiteralPath $file -Value $body -NoNewline -Encoding UTF8
+          $changed = $true
+      }
+      # Protected DACL on the folder: jmolina read, SYSTEM and Administrators full.
+      # The file is then reset to inherit exactly that (no Users, no dortega).
+      & icacls.exe $dir /inheritance:r /grant:r "${who}:(OI)(CI)RX" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "icacls failed on $dir" }
+      & icacls.exe (Join-Path $dir '*') /reset /T /C /Q | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "icacls /reset failed under $dir" }
+      $Ansible.Changed = $changed

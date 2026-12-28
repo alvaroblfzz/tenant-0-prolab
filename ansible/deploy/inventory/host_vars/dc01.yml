@@ -1,0 +1,32 @@
+---
+# DC01 (domain controller). Route the other lab subnets via GW01's servers
+# address so it can talk to the workstations, the DMZ (WEB01's backup job
+# talks to FS01). Windows.
+lab_gateway: "10.10.10.1"
+win_lab_routes:
+  - { dest: "10.10.20.0", mask: "255.255.255.0" }   # users
+  - { dest: "10.10.50.0", mask: "255.255.255.0" }   # dmz
+  - { dest: "10.10.40.0", mask: "255.255.255.0" }   # storage
+
+# --- Unattended-promo connection (DEPLOY/VAGRANT CONTEXT ONLY) ----------------
+# Why this exists: once dominio.yml promotes DC01, the box's LOCAL accounts stop
+# being usable for logon (a first domain controller authenticates against AD, not
+# the local SAM). So the `vagrant` account the Vagrant provisioner used to reach
+# the box no longer works, and every later DC play (ad-estructura, vulns) would
+# fail to reconnect.
+#
+# Fix: reach DC01 as the BUILT-IN Administrator with NTLM instead. The site.yml
+# "prep" play enables that account and sets its password = domain_admin_password
+# BEFORE the promo (while `vagrant` still works). A bare `Administrator` username
+# then resolves to the LOCAL Administrator before the promo and to the DOMAIN
+# Administrator after it (same password), so one connection survives the switch.
+#
+# This file is only loaded when site.yml runs (it is adjacent to site.yml, not to
+# the base playbooks), so a base playbook run on its own with another inventory is
+# unaffected.
+ansible_user: "Administrator"
+ansible_password: "{{ domain_admin_password }}"
+ansible_winrm_transport: ntlm
+
+# This DC's address on the lab network (the only one it should announce in DNS).
+lab_ip: "10.10.10.10"

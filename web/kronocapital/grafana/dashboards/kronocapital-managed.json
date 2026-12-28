@@ -1,0 +1,54 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": "-- Grafana --",
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "gnetId": null,
+  "graphTooltip": 0,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "content": "# KronoCapital \u2014 Managed Services\n\nInternal operations board for the KronoCapital environment, managed by **PurpleLab Managed Hosting**. Service health, tenant portals and backup status.",
+        "mode": "markdown"
+      },
+      "pluginVersion": "8.3.0",
+      "title": "Overview",
+      "type": "text"
+    },
+    {
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 4 },
+      "id": 2,
+      "options": {
+        "content": "## Operations notes \u2014 RESTRICTED\n\n_Ops team only. Do not share outside PurpleLab operations._\n\n**Deployment token:** `TENANT0{dev-bank-grafana}`\n\n### Tenant portal monitoring accounts\n\nAccounts the ops team uses to check co-hosted tenant portals are up. Stored here for the on-call rota (TODO: move to the vault):\n\n| Tenant | Portal | Login | Password |\n|---|---|---|---|\n| Medisync Salud | member portal | `MS-900001` | `M3disync-Prtl-2024!` |\n| AetherIndustrial | operations console | `aops_svc` | `Aether-Ops-77!2024` |\n\nBoth are monitoring accounts (read-only member / diagnostics operator); rotate quarterly.",
+        "mode": "markdown"
+      },
+      "pluginVersion": "8.3.0",
+      "title": "Operations notes",
+      "type": "text"
+    }
+  ],
+  "schemaVersion": 31,
+  "style": "dark",
+  "tags": ["managed", "operations"],
+  "templating": { "list": [] },
+  "time": { "from": "now-6h", "to": "now" },
+  "timepicker": {},
+  "timezone": "",
+  "title": "KronoCapital \u2014 Managed Services",
+  "uid": "krono-managed",
+  "version": 1
+}

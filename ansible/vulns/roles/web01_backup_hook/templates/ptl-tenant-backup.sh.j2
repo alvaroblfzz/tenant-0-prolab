@@ -1,0 +1,38 @@
+#!/bin/bash
+# Tenant 0 Managed Hosting - tenant backup job (WEB01). Managed by Ansible.
+#
+# 1. Runs every tenant's pre-backup hook so it can quiesce its app.
+# 2. Archives the tenants' hosting folders.
+# 3. Ships the archive to the corporate file server (FS01, HostingBackups share)
+#    with the node's backup account (/root/.smbcredentials).
+#
+# TODO(hosting-ops): run the hooks inside the tenant container instead of on the
+# node; they are tenant-editable.
+set -u
+exec 9>/run/ptl-tenant-backup.lock
+flock -n 9 || exit 0
+
+log() { echo "$(date -Is) $*" >> {{ backup_log }}; }
+
+for hook in {{ backup_hooks_dir }}/*/pre-backup.sh; do
+    [ -f "$hook" ] || continue
+    dir=$(dirname "$hook")
+    tenant=$(basename "$dir")
+    log "running pre-backup hook for tenant $tenant"
+    {
+        echo "== $(date -Is) pre-backup hook (tenant $tenant) on $(hostname) =="
+        ( cd "$dir" && /bin/bash "$hook" )
+        echo "== exit $? =="
+    } > "$dir/last-run.log" 2>&1
+done
+
+archive="/var/backups/ptl-tenants-$(date +%a).tgz"
+tar czf "$archive" -C {{ backup_hooks_dir }} . 2>/dev/null
+log "archive $archive ready"
+
+if smbclient //{{ backup_fs_ip }}/{{ backup_share }} -A /root/.smbcredentials -m SMB3 \
+        -c "put $archive web01-$(date +%a).tgz" >> {{ backup_log }} 2>&1; then
+    log "shipped to //{{ backup_fs_ip }}/{{ backup_share }}"
+else
+    log "ship to //{{ backup_fs_ip }}/{{ backup_share }} FAILED (will retry next run)"
+fi

@@ -1,0 +1,32 @@
+---
+# E08 (ampliado obj-15) — ACL abuse -> Backup Operators -> SeBackup -> LSA secret.
+# The hard, chained route to full domain compromise (ACL abuse T1222/T1098 +
+# SeBackup/NTDS tooling T1003.003). GATED behind svc-deploy (WS02 loot): there is no
+# AS-REP roasting any more, so this cannot be used as a free entry that skips the
+# WS01 chain. See tasks/main.yml for the full chain and the mitigations.
+
+# The Backup-Operator account the player ultimately logs on as (after resetting
+# its password through svc-deploy's GenericAll). Also added to Remote Management
+# Users so the SeBackup abuse is actually executable over WinRM on DC01.
+backup_operator_user: pserrano
+
+# Strong, NON-crackable password. The player never cracks this; they RESET it via
+# svc-deploy's GenericAll edge (BloodHound), then log on to the DC as pserrano.
+backup_operator_password: 'Pb$7mW2qZ!Rt93xKvL'
+
+# The service account recovered from WS02's LSA (e11_loot, ampliado only).
+# It holds GenericAll over pserrano -> the BloodHound edge that GATES obj-15.
+acl_controller_user: svc-deploy
+
+# NetBIOS domain name (corp.purplelab.internal -> CORP).
+domain_netbios: CORP
+
+# obj-15 flag. Prefers this deployment's random flag; the dev fallback matches
+# scoreboard/flags.sample.json -> obj-15. It is planted as the logon password of a
+# disabled "backup" service, which Windows stores in the LSA as
+# HKLM\SECURITY\Policy\Secrets\_SC_<svc>. Recoverable ONLY by abusing
+# SeBackupPrivilege (reg save SECURITY+SYSTEM -> secretsdump). secretsdump prints
+# the "_SC_" secret as a cleartext service credential (= the flag).
+flag_e08: "{{ ctf_flags.e08_sebackup | default('TENANT0{dev-e08_sebackup}') }}"
+e08_service_name: 'PurpleLabBackupSvc'
+e08_service_account: 'svc-backup'

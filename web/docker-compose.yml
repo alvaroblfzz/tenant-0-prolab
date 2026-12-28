@@ -1,0 +1,148 @@
+# WEB01 — the lab's web services, in containers.
+# INTENTIONAL WEAKNESSES and ISOLATED environment. See ../docs/scenarios.md.
+#
+# Local dev:  docker compose up --build
+# In the lab: deployed by Ansible; flags/credentials injected via the environment.
+#
+# Published ports: only grafana (3000) and the proxy (80) listen on every interface.
+# The per-service test ports (8083-8086) are bound to 127.0.0.1, so they still work
+# for local testing but a scan of WEB01 from inside the lab sees only 22, 80 and 3000.
+
+# Every service restarts with WEB01 (lab stop/start, snapshot reset): without it the
+# whole web is down after a reboot. Data lives in the containers, which are kept.
+services:
+  # Tenant 0's public marketing site (tenant0.lab: the bare IP redirects there) plus its
+  # robots.txt / sitemap.xml, which hint at the client subdomains without naming them.
+  # Static, nothing to exploit.
+  portal:
+    hostname: pl-www01
+    restart: unless-stopped
+    build: ./portal
+    ports:
+      - "127.0.0.1:8086:80"     # local testing only; in the lab reached by vhost via the proxy
+    networks: [web]
+
+  # KronoCapital — a BANK, client of Tenant 0. Two parts:
+  #   bank-site : the bank's PUBLIC marketing site (static HTML). NOT exploitable.
+  #   grafana   : the "client dashboards" portal behind the site's "Client login"
+  #               (bank.tenant0.lab:3000) = the challenge ENTRY POINT.
+  # Entry chain: exploit Grafana (obj-01) -> the operations panel leaks the Aether
+  # operator login (and a Medisync member login for the optional obj-02) -> Aether
+  # command injection (obj-03) = the SINGLE foothold. The bank
+  # has NO database and NO Docker socket; nothing here yields a shell.
+  bank-site:
+    hostname: kc-www01
+    restart: unless-stopped
+    build: ./kronocapital
+    ports:
+      - "127.0.0.1:8083:80"   # local testing; in the lab reached by vhost name via GW01
+    networks: [web]
+
+  # Grafana 8.3.0 — the bank's "client dashboards" (bank.tenant0.lab:3000), the
+  # ENTRY POINT. INTENTIONALLY VULNERABLE to CVE-2021-43798 (unauthenticated
+  # directory traversal via the plugin paths): the version is shown on the login
+  # page and at /api/health (fingerprint it), the traversal reads grafana.ini (admin
+  # password in plaintext), and once signed in a provisioned "operations notes"
+  # dashboard leaks the Aether operator and Medisync member logins (obj-01). Keeps its
+  # own product UI. The obj-01 flag lives in the dashboard JSON; Ansible injects the real
+  # random flag at deploy (web01_deploy), the default is for local `docker compose up`.
+  #
+  # The player reads grafana.ini, so the notes about it go here and not in the file:
+  #   - It is the one useful read: no datasource, and the metadata is an ephemeral
+  #     SQLite database.
+  #   - Anonymous access is off: getting in with the recovered password is the objective.
+  #   - It sets no `domain`: Grafana prints it in the source of its login page, so
+  #     whoever opens :3000 by IP would read the bank's vhost instead of fuzzing it.
+  grafana:
+    hostname: kc-dash01
+    restart: unless-stopped
+    image: grafana/grafana:8.3.0
+    volumes:
+      - ./kronocapital/grafana/grafana.ini:/etc/grafana/grafana.ini:ro
+      - ./kronocapital/grafana/provisioning/dashboards/dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml:ro
+      - ./kronocapital/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"   # PUBLISHED: GW01 forwards the edge's :3000 here, straight to
+                      # Grafana with no proxy in front (the textbook PoC works)
+    networks: [web]
+
+  # Medisync Salud — a HEALTH INSURER, client of Tenant 0. Its own
+  # vhost (health.tenant0.lab) + teal design. Member portal with an IDOR on the
+  # medical-report view (informe.php?id=) and stored XSS in the doctor-message
+  # thread. Shares WEB01's `web` network (shared-hosting pivot).
+  health-db:
+    hostname: ms-db01
+    restart: unless-stopped
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: ${HEALTH_DB_ROOT_PASS:-healthroot}
+      MARIADB_DATABASE: health
+      MARIADB_USER: health
+      MARIADB_PASSWORD: ${HEALTH_DB_PASS:-healthpass}
+    volumes:
+      - ./medisync/health-db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks: [web]
+
+  medisync:
+    hostname: ms-portal01
+    restart: unless-stopped
+    build: ./medisync
+    depends_on: [health-db]
+    environment:
+      DB_HOST: health-db
+      DB_NAME: health
+      DB_USER: health
+      DB_PASS: ${HEALTH_DB_PASS:-healthpass}
+      # IDOR loot flag — shown on the confidential report reached via informe.php?id=.
+      # In the lab Ansible injects the real random flag; the default is for testing.
+      FLAG_IDOR: ${FLAG_HEALTH_IDOR:-TENANT0{dev-health-idor}}
+    ports:
+      - "127.0.0.1:8084:80"   # local testing; in the lab reached by vhost name via GW01
+    networks: [web]
+
+  # AetherIndustrial — an INDUSTRIAL-AUTOMATION client of Tenant 0.
+  # Its own vhost (industrial.tenant0.lab) + SCADA design. LAST step of the entry chain:
+  # the operator login is a gate (credential leaked on the bank's Grafana, obj-01)
+  # and the diagnostics console is command-injectable (-> web shell = obj-03, the
+  # SINGLE foothold). Shares WEB01's `web` network (shared-hosting pivot). No tenant
+  # database of its own; the cross-tenant dump reaches the health tenant over the net.
+  aether:
+    hostname: ae-ops01
+    restart: unless-stopped
+    build: ./aether
+    # No Docker socket here: the foothold (obj-03) lands as www-data in this
+    # container. Root on WEB01 (obj-05) comes from the backup-hook folder below.
+    environment:
+      # RCE foothold flag (obj-03): seeded OUTSIDE the docroot by the entrypoint and
+      # read via the command injection. In the lab Ansible injects the real random
+      # flag; the default is for local `docker compose up`.
+      FLAG_CMDI: ${FLAG_AETHER_CMDI:-TENANT0{dev-ot-foothold-rce}}
+      # Shared tenant provisioning manifest (cross-tenant, obj-04): the entrypoint
+      # drops /opt/ptl-hosting/tenants.conf listing the co-hosted tenants' DB
+      # credentials. Pass the real health-tenant DB password so the manifest written
+      # here carries the working credential for the cross-tenant dump of health-db.
+      HEALTH_DB_PASS: ${HEALTH_DB_PASS:-healthpass}
+    volumes:
+      # INTENTIONAL WEAKNESS (obj-05): the tenant's backup-hook folder lives on the
+      # HOST and is writable by the tenant (www-data). The node's backup job runs
+      # every tenant's pre-backup.sh as root (role web01_backup_hook), so editing it
+      # from the foothold = code execution as root on WEB01.
+      - ./hosting/hooks/aether:/opt/ptl-hosting/hooks
+    ports:
+      - "127.0.0.1:8085:80"   # local testing; in the lab reached by vhost name via GW01
+    networks: [web]
+
+  proxy:
+    hostname: pl-proxy01
+    restart: unless-stopped
+    image: nginx:alpine
+    depends_on: [portal, bank-site, grafana, medisync, aether]
+    volumes:
+      - ./proxy/default.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "80:80"     # WEB01 publishes here; in the lab GW01 forwards :80 from the edge here
+    networks: [web]
+
+networks:
+  web:
+    driver: bridge

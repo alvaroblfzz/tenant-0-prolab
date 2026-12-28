@@ -1,0 +1,20 @@
+---
+# Last word of a deployment: fail the run if any weakness could not be planted
+# (recorded by guarded_role.yml), after everything else, including the management
+# hardening, has run. Re-running `lab provision` retries only what is missing.
+- name: Deployment summary
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Fail if a weakness could not be planted
+      run_once: true
+      vars:
+        ptl_missing: "{{ ansible_play_hosts_all | map('extract', hostvars, 'ptl_deferred') | select('defined') | flatten | list }}"
+      ansible.builtin.fail:
+        msg: |
+          {{ ptl_missing | length }} weakness(es) could not be planted, so the lab is not complete:
+          {% for m in ptl_missing %}
+            - {{ m }}
+          {% endfor %}
+          Everything else was deployed and hardened. Fix the cause and run `lab provision`.
+      when: ptl_missing | length > 0

@@ -1,0 +1,8 @@
+---
+# Static lab routing (Linux). The VMs keep their Vagrant management NIC as the
+# default route, so the lab subnets must be routed via GW01 explicitly or the
+# pivot and the reverse shell can't come back. Set per host in the inventory:
+#   lab_gateway  = GW01's address on THIS host's segment (e.g. 10.10.50.1)
+#   lab_routes   = the far lab subnets to reach through it
+lab_gateway: "10.10.50.1"
+lab_routes: []

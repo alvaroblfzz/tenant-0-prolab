@@ -1,0 +1,189 @@
+---
+# E15 — AD CS ESC1 (ampliado STAR module, on DC02). ESC1 / T1649.
+#
+# WEAKNESS: an Enterprise CA publishes a certificate template that (a) lets the
+# ENROLLEE SUPPLY THE SUBJECT (subjectAltName), (b) has the Client Authentication
+# EKU, (c) requires no manager approval, and (d) can be enrolled by an IT group
+# (GG_PKI_Enrollment) whose only member is adm-dortega, a workstation admin the
+# player loots from WS01's LSA secrets. With adm-dortega the player enrolls a cert
+# naming a Domain Admin in the SAN, gets it issued, and authenticates via PKINIT
+# as that DA -> a third route to Domain Admin (alongside S4U and SeBackup).
+# Mitigation: remove ENROLLEE_SUPPLIES_SUBJECT on auth-capable templates, require
+# manager approval, restrict enrollment, and monitor 4886/4887.
+#
+# IMPORTANT: this role drives AD CS and the Configuration partition and could NOT
+# be runtime-tested in the build environment. It is wrapped in block/rescue so a
+# failure here is NON-FATAL and never aborts the rest of the provisioning
+# of the ampliado profile. Runs on DC02 (ampliado only; the dc02 play matches no
+# host in lite). It has not been through a live build yet: expect to adjust it on the first one.
+
+- name: E15 — AD CS ESC1 (optional star module; isolated, failures are non-fatal)
+  block:
+
+    - name: Install the AD CS Certification Authority role (+ management tools)
+      ansible.windows.win_feature:
+        name:
+          - ADCS-Cert-Authority
+        include_management_tools: true
+
+    - name: Configure an Enterprise Root CA on DC02 (idempotent)
+      ansible.windows.win_powershell:
+        script: |
+          Import-Module ADCSDeployment -ErrorAction Stop
+          if (Get-Service -Name CertSvc -ErrorAction SilentlyContinue) {
+              $Ansible.Changed = $false
+              return
+          }
+          Install-AdcsCertificationAuthority -CAType EnterpriseRootCA `
+            -CACommonName '{{ adcs_ca_common_name }}' -KeyLength 2048 `
+            -HashAlgorithmName SHA256 -ValidityPeriod Years -ValidityPeriodUnits 5 `
+            -Force -ErrorAction Stop | Out-Null
+          $Ansible.Changed = $true
+
+    - name: Create and publish the ESC1-vulnerable certificate template (idempotent)
+      ansible.windows.win_powershell:
+        script: |
+          Import-Module ActiveDirectory -ErrorAction Stop
+          $ErrorActionPreference = 'Stop'
+          $name = '{{ esc1_template_name }}'
+          $cfg  = (Get-ADRootDSE).configurationNamingContext
+          $tmplPath = "CN=Certificate Templates,CN=Public Key Services,CN=Services,$cfg"
+          $oidPath  = "CN=OID,CN=Public Key Services,CN=Services,$cfg"
+
+          if (Get-ADObject -SearchBase $tmplPath -Filter "cn -eq '$name'" -ErrorAction SilentlyContinue) {
+              $Ansible.Changed = $false
+              return
+          }
+
+          # Unique template OID under the forest prefix, plus its companion OID object.
+          $prefix = (Get-ADObject -Identity $oidPath -Properties 'msPKI-Cert-Template-OID').'msPKI-Cert-Template-OID'
+          $a = Get-Random -Minimum 1000000 -Maximum 99999999
+          $b = Get-Random -Minimum 10000000 -Maximum 99999999
+          $templateOid = "$prefix.$a.$b"
+          New-ADObject -Name "$a.$b" -Path $oidPath -Type 'msPKI-Enterprise-Oid' -OtherAttributes @{
+              'DisplayName'             = $name
+              'msPKI-Cert-Template-OID' = $templateOid
+              'flags'                   = [int]1
+          } | Out-Null
+
+          # Clone the validity/overlap byte arrays from the built-in User template.
+          $src = Get-ADObject -SearchBase $tmplPath -Filter "cn -eq 'User'" -Properties pKIExpirationPeriod, pKIOverlapPeriod
+
+          $attrs = @{
+              'displayName'                          = '{{ esc1_template_display }}'
+              'flags'                                = [int]66104
+              'revision'                             = [int]100
+              'msPKI-Template-Schema-Version'        = [int]2
+              'msPKI-Template-Minor-Revision'        = [int]0
+              'msPKI-Cert-Template-OID'              = $templateOid
+              'msPKI-Certificate-Name-Flag'          = [int]1          # ENROLLEE_SUPPLIES_SUBJECT  <-- ESC1
+              'msPKI-Enrollment-Flag'                = [int]0          # no manager approval
+              'msPKI-Private-Key-Flag'               = [int]16
+              'msPKI-RA-Signature'                   = [int]0
+              'msPKI-Minimal-Key-Size'               = [int]2048
+              'pKIDefaultKeySpec'                    = [int]1
+              'pKIMaxIssuingDepth'                   = [int]0
+              'pKIExtendedKeyUsage'                  = @('1.3.6.1.5.5.7.3.2')   # Client Authentication
+              'msPKI-Certificate-Application-Policy' = @('1.3.6.1.5.5.7.3.2')
+              'pKIKeyUsage'                          = [byte[]]@(0xA0, 0x00)
+              'pKICriticalExtensions'                = @('2.5.29.15')
+              'pKIExpirationPeriod'                  = $src.pKIExpirationPeriod
+              'pKIOverlapPeriod'                     = $src.pKIOverlapPeriod
+          }
+          $tmpl = New-ADObject -Name $name -Path $tmplPath -Type 'pKICertificateTemplate' -OtherAttributes $attrs -PassThru
+          # Enrollment rights are set by the next task (every run).
+
+          # Publish the template on the CA so it can be enrolled.
+          & certutil.exe -SetCATemplates "+$name" | Out-Null
+          $Ansible.Changed = $true
+
+    - name: Restrict enrollment to the IT PKI group with adm-dortega (every run)
+      ansible.windows.win_powershell:
+        script: |
+          Import-Module ActiveDirectory -ErrorAction Stop
+          $ErrorActionPreference = 'Stop'
+          $changed = $false
+          $gname = '{{ esc1_enroll_group }}'
+          $grp = Get-ADGroup -Filter "Name -eq '$gname'"
+          if (-not $grp) {
+              $grp = New-ADGroup -Name $gname -SamAccountName $gname -GroupScope Global `
+                  -GroupCategory Security -Path "OU=Grupos,OU=PurpleLab,$((Get-ADDomain).DistinguishedName)" `
+                  -Description '{{ esc1_enroll_group_description }}' -PassThru
+              $changed = $true
+          }
+          $members = @(Get-ADGroupMember -Identity $grp | ForEach-Object { $_.SamAccountName })
+          foreach ($m in @('{{ esc1_enroll_members | join("','") }}')) {
+              if ($members -notcontains $m) { Add-ADGroupMember -Identity $grp -Members $m; $changed = $true }
+          }
+
+          $cfg = (Get-ADRootDSE).configurationNamingContext
+          $dn  = "CN={{ esc1_template_name }},CN=Certificate Templates,CN=Public Key Services,CN=Services,$cfg"
+          $enroll = [GUID]'0e10c968-78fb-11d2-90d4-00c04f79dc55'
+          $auto   = [GUID]'a05b8cc2-17bc-4802-a710-e7c15ab866a2'
+          $acl = Get-Acl "AD:\$dn"
+          # Broad principals must not enroll: Domain Users, Authenticated Users, Everyone.
+          $broad = @((Get-ADGroup 'Domain Users').SID.Value, 'S-1-5-11', 'S-1-1-0')
+          foreach ($r in @($acl.Access)) {
+              if (($r.ObjectType -eq $enroll) -or ($r.ObjectType -eq $auto)) {
+                  try { $rs = $r.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $rs = $null }
+                  if ($broad -contains $rs) { [void]$acl.RemoveAccessRuleSpecific($r); $changed = $true }
+              }
+          }
+          $gsid = [System.Security.Principal.SecurityIdentifier] $grp.SID
+          foreach ($right in @($enroll, $auto)) {
+              $has = @($acl.Access | Where-Object {
+                  $_.ObjectType -eq $right -and $_.AccessControlType -eq 'Allow' -and
+                  $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq $gsid.Value })
+              if (-not $has) {
+                  $acl.AddAccessRule((New-Object System.DirectoryServices.ActiveDirectoryAccessRule($gsid, 'ExtendedRight', 'Allow', $right)))
+                  $changed = $true
+              }
+          }
+          if ($changed) { Set-Acl "AD:\$dn" $acl }
+          $Ansible.Changed = $changed
+
+    - name: Create the flag folder on DC02
+      ansible.windows.win_file:
+        path: "{{ flag_e15_dir }}"
+        state: directory
+
+    - name: Drop the ESC1 flag (DA-gated; reached via the forged certificate)
+      ansible.windows.win_copy:
+        dest: "{{ flag_e15_file }}"
+        content: "{{ flag_e15 }}\n"
+
+    - name: Remove inherited permissions from the flag
+      ansible.windows.win_acl_inheritance:
+        path: "{{ flag_e15_file }}"
+        state: absent
+        reorganize: false
+
+    - name: Allow only Domain Admins + SYSTEM to read the flag
+      ansible.windows.win_acl:
+        path: "{{ flag_e15_file }}"
+        user: "{{ item }}"
+        rights: FullControl
+        type: allow
+        state: present
+      loop:
+        - "CORP\\Domain Admins"
+        - "NT AUTHORITY\\SYSTEM"
+
+  rescue:
+    - name: E15 ESC1 setup did not finish — leave an organizer marker (non-fatal)
+      ansible.windows.win_copy:
+        dest: 'C:\PurpleLab\adcs-SETUP-INCOMPLETE.txt'
+        content: |
+          E15 (AD CS ESC1) did not complete on this run. This is the one module
+          that could not be runtime-tested when written, so it is isolated and
+          does NOT block the rest of the lab. Re-run just this play after checking
+          the CA install and the certificate template:
+            ansible-playbook -i <inv> ansible/vulns/vulns.yml --limit dc02
+          Verify with: certutil -CATemplates ; certutil -v -template {{ esc1_template_name }}
+      ignore_errors: true
+
+    - name: Report E15 did not finish (continue the run)
+      ansible.builtin.debug:
+        msg: >-
+          E15 (AD CS ESC1) did not finish; the core chain is unaffected. See
+          C:\PurpleLab\adcs-SETUP-INCOMPLETE.txt on DC02 and re-run the dc02 play.

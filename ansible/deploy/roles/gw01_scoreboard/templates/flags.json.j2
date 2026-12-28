@@ -1,0 +1,42 @@
+{# Scoreboard key (objective -> flag). Rendered by Ansible; kept OUTSIDE the
+   docroot and never served. AD-focused line (2026-12-19): two client sites lead to
+   the single foothold (obj-01 Grafana -> obj-03 Aether; obj-02 Medisync and obj-04
+   cross-tenant are side objectives), root on the hosting node hands over the first
+   domain account (obj-05), then the domain: FS01 share -> WS01 -> FS01 admin -> the
+   ACL chain to DCSync -> persistence (obj-06..13). obj-14..17 are the ampliado
+   routes. The ctf_flags keys are stable scenario ids; the numbering is independent. #}
+{
+  {# Phase 1 — Client sites #}
+  "obj-01": "{{ ctf_flags.bank_grafana | default('TENANT0{dev-bank-grafana}') }}",
+  "obj-02": "{{ ctf_flags.health_idor | default('TENANT0{dev-health-idor}') }}",
+  "obj-03": "{{ ctf_flags.aether_cmdi | default('TENANT0{dev-ot-foothold-rce}') }}",
+
+  {# Phase 2 — Shared hosting #}
+  "obj-04": "{{ ctf_flags.xtenant | default('TENANT0{dev-xtenant}') }}",
+  "obj-05": "{{ ctf_flags.web01_root | default('TENANT0{dev-web01_root}') }}",
+
+  {# Phase 3 — Into the domain (first pivot) #}
+  "obj-06": "{{ ctf_flags.fs01_share | default('TENANT0{dev-fs01_share}') }}",
+  "obj-07": "{{ ctf_flags.ws01_foothold | default('TENANT0{dev-ws01_foothold}') }}",
+
+  {# Phase 4 — The workstation #}
+  "obj-08": "{{ ctf_flags.e09_runas | default('TENANT0{dev-e09_runas}') }}",
+  "obj-09": "{{ ctf_flags.ws01_system | default('TENANT0{dev-ws01_system}') }}",
+
+  {# Phase 5 — Second pivot (targeted Kerberoast) #}
+  "obj-10": "{{ ctf_flags.fs01_admin | default('TENANT0{dev-fs01_admin}') }}",
+
+  {# Phase 6 — ACL chain to domain control #}
+  "obj-11": "{{ ctf_flags.dc01_addself | default('TENANT0{dev-dc01_addself}') }}",
+  "obj-12": "{{ ctf_flags.e13_dcsync | default('TENANT0{dev-e13_dcsync}') }}",
+
+  {# Phase 7 — Persistence #}
+  "obj-13": "{{ ctf_flags.e14_persistencia | default('TENANT0{dev-e14_persistencia}') }}"{% if (profile | default('lite')) == 'ampliado' %},
+
+  {# Extended profile routes (bonus) #}
+  "obj-14": "{{ ctf_flags.e11_delegacion | default('TENANT0{dev-e11_delegacion}') }}",
+  "obj-15": "{{ ctf_flags.e08_sebackup | default('TENANT0{dev-e08_sebackup}') }}",
+  "obj-16": "{{ ctf_flags.e15_adcs | default('TENANT0{dev-e15_adcs}') }}",
+  "obj-17": "{{ ctf_flags.e16_mssql | default('TENANT0{dev-e16_mssql}') }}"{% endif %}
+
+}

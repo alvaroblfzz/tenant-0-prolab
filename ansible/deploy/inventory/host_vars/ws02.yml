@@ -1,0 +1,9 @@
+---
+# WS02 (second workstation, ampliado profile). Windows, domain member.
+lab_gateway: "10.10.20.1"
+win_lab_routes:
+  - { dest: "10.10.10.0", mask: "255.255.255.0" }
+  - { dest: "10.10.50.0", mask: "255.255.255.0" }
+ou_equipo: Estaciones
+grupo_admins_locales: GG_Admins_Estaciones
+lab_ip: "10.10.20.102"   # its address on the lab network (forced if the box did not set it)

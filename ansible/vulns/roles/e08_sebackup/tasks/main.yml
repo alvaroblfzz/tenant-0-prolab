@@ -1,0 +1,152 @@
+---
+# E08 (ampliado obj-15) — ACL abuse -> Backup Operators -> SeBackup -> LSA secret.
+# The hard, chained route to full domain compromise. It is NOT an entry point:
+# it is GATED behind svc-deploy (WS02 loot, ampliado), so a player cannot jump straight here
+# and skip the WS01 chain. (The old AS-REP roasting shortcut is gone: AS-REP
+# only needs a username + network to the KDC, both available right after the
+# obj-03 foothold, so it let a player skip most of the chain. Removed on purpose.)
+#
+# INTENTIONAL WEAKNESSES (chained, all discovered via BloodHound):
+#   1) svc-deploy (recovered from WS02's LSA) holds GenericAll over pserrano. The player
+#      authenticates as svc-deploy and RESETS pserrano's password (BloodHound edge
+#      "GenericAll"/"ForceChangePassword"). No AS-REP: pserrano REQUIRES Kerberos
+#      pre-auth and has a strong, non-crackable password, so the only way in is
+#      svc-deploy's ACL.
+#   2) pserrano is a member of Backup Operators (so it can abuse SeBackupPrivilege
+#      on the DC) and of Remote Management Users (so the player can actually open
+#      a WinRM session on DC01 to use that privilege).
+#   3) The obj-15 proof lives as an LSA secret on DC01 (HKLM\SECURITY\Policy\
+#      Secrets\_SC_<svc>, a service-account credential). It is NOT an AD-replicated
+#      object, so DCSync (obj-12) does NOT return it; it is NOT a file, so the
+#      obj-14 S4U CIFS read (\\dc01\C$) does NOT expose it. The ONLY way to recover
+#      it is to abuse SeBackupPrivilege: `reg save HKLM\SECURITY` + `HKLM\SYSTEM`
+#      then an offline secretsdump of the LSA secrets. That makes the flag PROVE
+#      the SeBackup abuse, not mere DA-level file access.
+# Mitigation: keep service accounts out of GenericAll ACLs; tier-0 isolation of
+# Backup Operators; monitor 4724 (password reset), 4662 (ACL write), 4672/4674
+# (SeBackupPrivilege at logon, rule 100152) and 4688 reg.exe SAVE of SECURITY.
+#
+# Runs on DC01 with the local AD cmdlets. svc-deploy is created earlier by role
+# e11_delegacion (see vulns.yml ordering), so its object exists when we grant the
+# ACL below.
+
+- name: Ensure pserrano REQUIRES Kerberos pre-authentication (kill the old AS-REP shortcut)
+  ansible.windows.win_powershell:
+    script: |
+      $u = '{{ backup_operator_user }}'
+      Import-Module ActiveDirectory
+      $acc = Get-ADUser -Identity $u -Properties DoesNotRequirePreAuth
+      if ($acc.DoesNotRequirePreAuth) {
+          Set-ADAccountControl -Identity $u -DoesNotRequirePreAuth $false
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+# Strong, NON-crackable password: the player never cracks pserrano. They take it
+# over by RESETTING it through svc-deploy's GenericAll (WEAKNESS 1). Forced every
+# deploy so re-provisioning restores a known-good state.
+- name: Give pserrano a strong password (taken over via the ACL reset, never cracked)
+  ansible.windows.win_powershell:
+    script: |
+      $u = '{{ backup_operator_user }}'
+      $p = '{{ backup_operator_password }}'
+      Import-Module ActiveDirectory
+      Set-ADAccountPassword -Identity $u -Reset -NewPassword (ConvertTo-SecureString $p -AsPlainText -Force)
+      Set-ADUser -Identity $u -PasswordNeverExpires $true
+      $Ansible.Changed = $true
+  no_log: true
+
+- name: Add pserrano to Backup Operators (WEAKNESS 2a, found via BloodHound recon)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $u = '{{ backup_operator_user }}'
+      # Backup Operators is a builtin group; resolve by its well-known SID
+      # (S-1-5-32-551) so this works regardless of the OS display language.
+      $grp = Get-ADGroup -Identity 'S-1-5-32-551'
+      $isMember = Get-ADGroupMember -Identity $grp -Recursive |
+                  Where-Object { $_.SamAccountName -eq $u }
+      if (-not $isMember) {
+          Add-ADGroupMember -Identity $grp -Members $u
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Add pserrano to Remote Management Users on DC01 (WEAKNESS 2b, so SeBackup is usable)
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module ActiveDirectory
+      $u = '{{ backup_operator_user }}'
+      # Remote Management Users (S-1-5-32-580) -> WinRM/PSRemoting to the DC, where
+      # the Backup Operator enables SeBackupPrivilege and copies the hives. Without
+      # this the SeBackup route would be theoretically correct but not executable.
+      $grp = Get-ADGroup -Identity 'S-1-5-32-580'
+      $isMember = Get-ADGroupMember -Identity $grp -Recursive |
+                  Where-Object { $_.SamAccountName -eq $u }
+      if (-not $isMember) {
+          Add-ADGroupMember -Identity $grp -Members $u
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+- name: Grant svc-deploy GenericAll over pserrano (WEAKNESS 1 — the BloodHound edge that gates obj-15)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      Import-Module ActiveDirectory
+      $src = Get-ADUser -Identity '{{ acl_controller_user }}'
+      $dst = Get-ADUser -Identity '{{ backup_operator_user }}'
+      $sid = [System.Security.Principal.SecurityIdentifier]$src.SID
+      $path = "AD:\$($dst.DistinguishedName)"
+      $acl = Get-Acl -Path $path
+      $has = $false
+      foreach ($ace in $acl.Access) {
+          try { $aceSid = $ace.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]) } catch { $aceSid = $null }
+          if ($aceSid -eq $sid -and $ace.AccessControlType -eq 'Allow' -and ($ace.ActiveDirectoryRights.ToString() -match 'GenericAll')) {
+              $has = $true
+          }
+      }
+      if (-not $has) {
+          $ace = New-Object System.DirectoryServices.ActiveDirectoryAccessRule(
+              $sid,
+              [System.DirectoryServices.ActiveDirectoryRights]::GenericAll,
+              [System.Security.AccessControl.AccessControlType]::Allow)
+          $acl.AddAccessRule($ace)
+          Set-Acl -Path $path -AclObject $acl
+          $Ansible.Changed = $true
+      } else {
+          $Ansible.Changed = $false
+      }
+
+# --- E08 flag (obj-15): a service-account LSA secret, SeBackup-exclusive --------
+# A DISABLED "backup" service whose logon password Windows stores in the LSA as
+# HKLM\SECURITY\Policy\Secrets\_SC_<svc>. The account is bogus and the service is
+# never started (the password is a flag, not a real credential). The player
+# recovers it ONLY by abusing SeBackupPrivilege as a Backup Operator:
+#   reg save HKLM\SECURITY sec.hiv ; reg save HKLM\SYSTEM sys.hiv
+#   secretsdump.py -security sec.hiv -system sys.hiv LOCAL   (prints _SC_<svc>:flag)
+# DCSync never returns it (not AD-replicated); the obj-14 S4U CIFS read never
+# returns it (not a file). That is what makes the flag prove the SeBackup abuse.
+
+- name: Plant the obj-15 proof as a service-account LSA secret on DC01 (SeBackup-exclusive)
+  ansible.windows.win_powershell:
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $svc  = '{{ e08_service_name }}'
+      $flag = '{{ flag_e08 }}'
+      $bin  = 'C:\Windows\System32\cmd.exe'
+      $acct = '.\{{ e08_service_account }}'   # bogus local account -> forces password storage in LSA
+      $existing = Get-CimInstance Win32_Service -Filter "Name='$svc'" -ErrorAction SilentlyContinue
+      if (-not $existing) {
+          $out = & sc.exe create $svc binPath= "$bin" obj= "$acct" password= "$flag" start= disabled type= own
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe create failed ($LASTEXITCODE): $out" }
+      } else {
+          # Refresh the stored password (the flag is random per deploy).
+          $out = & sc.exe config $svc obj= "$acct" password= "$flag"
+          if ($LASTEXITCODE -ne 0) { throw "sc.exe config failed ($LASTEXITCODE): $out" }
+      }
+      $Ansible.Changed = $true
+  no_log: true

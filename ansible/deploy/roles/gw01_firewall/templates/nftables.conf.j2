@@ -1,0 +1,92 @@
+#!/usr/sbin/nft -f
+# PurpleLab GW01 — router/firewall for the downloadable CTF.
+# MANAGED BY ANSIBLE (role gw01_firewall). Do not edit by hand.
+#
+# Design:
+#   * The player's Kali lives on the EDGE network and may reach ONLY WEB01's
+#     published ports (web_ports: the client sites on :80 and the bank's Grafana
+#     on :3000), via the DNAT below. Everything else from the edge is dropped.
+#   * Internal zones route freely among themselves, on purpose: the lab IS about
+#     pivoting and lateral movement. Segmentation is kept for realism, not to
+#     block the attack path.
+#   * The DMZ (WEB01) may call out to the edge (so the web foothold can throw a
+#     reverse shell to the attacker). Deeper internal zones may NOT reach the
+#     edge.
+#   * Traffic to the edge is masqueraded so replies route back through GW01 (the
+#     player's Kali has no route into the lab subnets).
+
+flush ruleset
+
+define EDGE     = {{ edge_subnet }}
+define DMZ      = {{ dmz_subnet }}
+define INTERNAL = { {{ internal_subnets | join(', ') }} }
+define WEB01    = {{ web01_dmz_ip }}
+define GW_EDGE  = {{ gw01_edge_ip }}
+# Docker's default address pools (GW01 runs the scoreboard container itself).
+define DOCKER   = {{ docker_bridge_cidr }}
+
+table inet filter {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        ct state established,related accept
+        ct state invalid drop
+        iif lo accept
+        ip protocol icmp accept
+        ip6 nexthdr ipv6-icmp accept
+
+        # SSH for management only: never from the player's edge network (GW01 holds
+        # the scoreboard key and the Ansible controller, so it must stay out of reach).
+        ip saddr != $EDGE tcp dport {{ gw01_ssh_port }} accept
+        # Scoreboard (published by GW01 to the edge so players can submit flags).
+        tcp dport {{ gw01_scoreboard_port }} accept
+
+        # The lab is HTTP-only (no 443 is served). Without this, a browser that
+        # auto-upgrades http->https would hit GW01:443, get silently dropped by the
+        # policy below, and hang. Reject with a reset so https fails instantly.
+        ip saddr $EDGE tcp dport 443 reject with tcp reset
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+
+        ct state established,related accept
+        ct state invalid drop
+
+        # Full internal mobility (preserve the pivot / lateral movement).
+        ip saddr $INTERNAL ip daddr $INTERNAL accept
+
+        # GW01 hosts the scoreboard in Docker. This policy-drop chain would
+        # otherwise black-hole both the image build's outbound traffic and the
+        # DNAT'd inbound to the container, so let the Docker bridge through.
+        ip saddr $DOCKER accept
+        ip daddr $DOCKER accept
+
+        # Edge -> WEB01 published ports only (packets arrive already DNAT'd).
+        ip saddr $EDGE ip daddr $WEB01 tcp dport { {{ web_ports | join(', ') }} } accept
+
+        # DMZ -> edge (WEB01 reverse shell to the attacker). No other internal
+        # zone is allowed out to the edge.
+        ip saddr $DMZ ip daddr $EDGE accept
+    }
+
+    chain output {
+        type filter hook output priority filter; policy accept;
+    }
+}
+
+table ip nat {
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+
+        # Publish WEB01's public ports to the edge (the only way in).
+        ip daddr $GW_EDGE tcp dport { {{ web_ports | join(', ') }} } dnat to $WEB01
+    }
+
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+
+        # Masquerade anything headed to the edge so Kali can reply to GW01.
+        ip daddr $EDGE masquerade
+    }
+}

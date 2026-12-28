@@ -1,0 +1,16 @@
+---
+# E14 (obj-13) — persistence capstone: forge a Kerberos ticket whose PAC carries a
+# group that does not exist. A "Tier-0 vault" share on DC01 grants read ONLY to the
+# domain SID + RID {{ flag_e14_ghost_rid }}, a retired group that no longer exists
+# in AD: no real account can carry it, so the clean way in is a golden (or diamond)
+# ticket built with krbtgt's key (obtained by DCSync, obj-12) that adds that RID to
+# its groups. The share description names the RID. Dev value matches
+# scoreboard/flags.sample.json -> obj-13.
+flag_e14: "{{ ctf_flags.e14_persistencia | default('TENANT0{dev-e14}') }}"
+flag_e14_dir: 'C:\PurpleLab\Vault'
+flag_e14_file_name: 'persistence.txt'
+flag_e14_share: 'Vault$'
+flag_e14_ghost_rid: 31337
+
+# Older builds dropped a DA-readable file instead; a reprovisioned lab removes it.
+flag_e14_retired_file: 'C:\PurpleLab\persistence.txt'

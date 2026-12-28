@@ -1,0 +1,41 @@
+---
+# Persistent routes to the lab subnets via GW01 (Windows). Idempotent: only adds
+# a route if it is not already in the persistent route table.
+
+# Backup for the Vagrantfile's "lab-ip" provisioner (which already forces this
+# over Vagrant's NAT channel before Ansible connects). Kept because `vagrant
+# provision` re-runs land here too. Some box versions bring the lab NIC up as
+# 169.254.x.x (APIPA) (seen with gusztavvargadr/windows-server 2611); force it.
+- name: Make sure the lab NIC has its lab IP
+  when: lab_ip is defined
+  ansible.windows.win_powershell:
+    script: |
+      $ip = '{{ lab_ip }}'
+      if (Get-NetIPAddress -AddressFamily IPv4 -IPAddress $ip -ErrorAction SilentlyContinue) { $Ansible.Changed = $false; return }
+      $nic = Get-NetIPAddress -AddressFamily IPv4 |
+             Where-Object { $_.IPAddress -like '169.254.*' } | Select-Object -First 1
+      if (-not $nic) { throw "No NIC has $ip and none is unconfigured (169.254.x.x): check the VM's network adapters" }
+      Set-NetIPInterface -InterfaceIndex $nic.InterfaceIndex -Dhcp Disabled
+      Remove-NetIPAddress -InterfaceIndex $nic.InterfaceIndex -AddressFamily IPv4 -Confirm:$false -ErrorAction SilentlyContinue
+      New-NetIPAddress -InterfaceIndex $nic.InterfaceIndex -IPAddress $ip -PrefixLength 24 | Out-Null
+      $Ansible.Changed = $true
+
+- name: Add persistent routes to the lab subnets via GW01
+  ansible.windows.win_powershell:
+    script: |
+      $gw = '{{ lab_gateway }}'
+      $changed = $false
+      $targets = @(
+      {% for r in win_lab_routes %}
+        @{ dest = '{{ r.dest }}'; mask = '{{ r.mask }}' }{{ "," if not loop.last else "" }}
+      {% endfor %}
+      )
+      foreach ($t in $targets) {
+          $exists = Get-CimInstance Win32_IP4PersistedRouteTable -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Destination -eq $t.dest -and $_.Mask -eq $t.mask }
+          if (-not $exists) {
+              route -p add $t.dest mask $t.mask $gw | Out-Null
+              $changed = $true
+          }
+      }
+      $Ansible.Changed = $changed

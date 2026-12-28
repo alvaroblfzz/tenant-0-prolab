@@ -1,0 +1,84 @@
+---
+# obj-10 — targeted Kerberoast (DC01 side). svc-inventory (looted from WS01's LSA,
+# obj-09) has GenericWrite over svc-filesync, which has NO SPN and a weak password.
+roast_controller_user: svc-inventory
+roast_target_user: svc-filesync
+roast_target_description: "File sync agent (FS01). Legacy NAS client: no special characters."
+
+# The weak password is drawn ONCE per lab (persisted in .vagrant/ptl, like the
+# other lab secrets) from the list below: common words that sit in the first
+# thousand lines of rockyou.txt, so hashcat cracks the TGS in seconds even as an
+# AES256 ticket (-m 19700), which is what a Windows Server 2025 KDC issues.
+# The list is in the repo, so online guessing is throttled by the lockout policy
+# (lockout_*) and the words fail the default complexity rule, which is why the
+# account gets its own fine-grained password policy (a common legacy exception).
+roast_candidates:
+  - princess
+  - iloveyou
+  - babygirl
+  - chocolate
+  - butterfly
+  - liverpool
+  - football
+  - jennifer
+  - superman
+  - basketball
+  - elizabeth
+  - tinkerbell
+  - samantha
+  - jonathan
+  - computer
+  - whatever
+  - spongebob
+  - princesa
+  - alexandra
+  - beautiful
+  - poohbear
+  - alexander
+  - christian
+  - carolina
+  - brittany
+  - alejandro
+  - alejandra
+  - patricia
+  - tequiero
+  - stephanie
+  - victoria
+  - fernando
+  - cristina
+  - baseball
+  - november
+  - september
+  - december
+  - mariposa
+  - gabriela
+  - hellokitty
+  - angelica
+  - sunshine
+  - michelle
+  - danielle
+  - softball
+  - starwars
+  - slipknot
+  - precious
+  - sweetheart
+  - rockstar
+  - lollipop
+  - midnight
+  - cheerleader
+  - valentina
+  - scorpion
+roast_secret_dir: "{{ ptl_secret_dir | default(playbook_dir ~ '/../../soluciones/secrets') }}"
+roast_seed: "{{ lookup('ansible.builtin.password', roast_secret_dir ~ '/svc-filesync-seed length=12 chars=digits') }}"
+roast_target_password: "{{ roast_candidates[(roast_seed | int) % (roast_candidates | length)] }}"
+
+# Fine-grained password policy for the legacy account (complexity off).
+roast_pso_name: PSO-Legacy-ServiceAccounts
+roast_pso_min_length: 8
+
+# Domain lockout policy: makes online guessing of the in-repo candidate list
+# impractical (offline cracking of the TGS is not affected). 5 bad attempts lock
+# an account for 30 minutes. The built-in Administrator (RID 500) is exempt.
+lockout_threshold: 5
+lockout_duration: "00:30:00"
+lockout_window: "00:30:00"

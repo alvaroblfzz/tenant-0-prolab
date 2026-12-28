@@ -1,0 +1,39 @@
+# Static picture of the lab's hosts and groups (both profiles), with no
+# credentials. It is the default inventory of ansible.cfg, which is all the
+# syntax check needs. A real build does not use it: the Vagrantfile writes
+# ansible/deploy/inventory/vagrant.yml for the profile it is building, next to the
+# group_vars/ and host_vars/ that carry the lab's variables.
+all:
+  children:
+    linux:
+      hosts:
+        gw01:
+          ansible_host: 10.50.0.1
+        web01:
+          ansible_host: 10.10.50.10
+    windows:
+      children:
+        dcs:
+          hosts:
+            dc01:
+              ansible_host: 10.10.10.10
+            dc02:
+              ansible_host: 10.10.10.11
+        servidores:
+          hosts:
+            fs01:
+              ansible_host: 10.10.10.30
+            mssql01:
+              ansible_host: 10.10.10.20
+            bkp01:
+              ansible_host: 10.10.40.20
+        estaciones:
+          hosts:
+            ws01:
+              ansible_host: 10.10.20.101
+            ws02:
+              ansible_host: 10.10.20.102
+      vars:
+        ansible_connection: winrm
+        ansible_port: 5985
+        ansible_winrm_transport: ntlm

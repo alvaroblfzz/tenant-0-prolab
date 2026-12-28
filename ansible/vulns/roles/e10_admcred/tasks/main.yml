@@ -1,0 +1,20 @@
+---
+# E10 (DC01 preparation) — give adm-dortega a DIFFERENT password.
+# adm-dortega is a LOCAL admin of WS01/WS02 (GG_Admins_Estaciones) but NOT a
+# Domain Admin. By default it shares the "admins" password with adm-lromero (who
+# IS a DA): if left like that, stealing adm-dortega from WS01 would hand out
+# Domain Admin directly and short-circuit E12/E13. So it gets a DIFFERENT password;
+# that same value is what WS01 stores for a disabled service (the LSA-secret loot).
+# Mitigation: separate workstation-admin accounts from DA accounts; never reuse.
+#
+# Runs on DC01 with the local AD cmdlets.
+
+- name: Set a DIFFERENT password (not the DA's) for adm-dortega (controlled WEAKNESS)
+  ansible.windows.win_powershell:
+    script: |
+      $u = '{{ adm_dortega_user }}'
+      $p = '{{ adm_dortega_password }}'
+      Import-Module ActiveDirectory
+      Set-ADAccountPassword -Identity $u -Reset -NewPassword (ConvertTo-SecureString $p -AsPlainText -Force)
+      $Ansible.Changed = $true
+  no_log: true

@@ -1,0 +1,105 @@
+---
+# Challenge-wide variables for the DOWNLOADABLE CTF (Vagrant).
+#
+# Nothing here is typed by hand: every password is generated at random the first
+# time a lab is built and kept in ptl_secret_dir (.vagrant/ptl/, git-ignored), so a
+# downloaded `vagrant up` runs unattended and no two labs share a secret. The
+# values satisfy the default domain policy (>=7 chars, 3 of the 4 character classes).
+#
+# These group_vars live next to ansible/deploy/site.yml, so they apply to the
+# whole run, including the imported base playbooks.
+
+# Marks this as the full build through site.yml (as opposed to one playbook run on
+# its own). site.yml's prep play keys off it to enable DC01's built-in
+# Administrator before the promo.
+ctf_vagrant_run: true
+
+# --- Lab management password (role mgmt_hardening) ---------------------------
+# The Vagrantfile generates ONE random password per lab in .vagrant/ptl/ (synced
+# into GW01 only, git-ignored). The deploy runs with the boxes' factory logins and
+# its LAST step rotates the Windows management accounts (local `vagrant` +
+# Administrator on members, CORP\Administrator + CORP\vagrant on the domain) to
+# that password and drops a `hardened-<vm>` marker. Every later run (re-provision,
+# `lab verify`) and Vagrant itself switch to it through those markers.
+ptl_secret_dir: "/vagrant/.vagrant/ptl"
+ptl_mgmt_password: "{{ lookup('ansible.builtin.file', ptl_secret_dir ~ '/mgmt-password', errors='ignore') | default('', true) | trim }}"
+
+# --- Domain / AD passwords (consumed by the base playbooks) ------------------
+# After the promo, CORP\Administrator IS the box's built-in Administrator, so the
+# site.yml prep play sets that account's password to the value below (while the
+# local `vagrant` account still works) and later DC plays log in as Administrator.
+# It starts as the box convention ("vagrant") and becomes the lab management
+# password once mgmt_hardening has rotated the domain (marker hardened-dc01): a
+# world-known DA password would hand the domain to anyone on the pivot.
+domain_admin_password: "{{ ptl_mgmt_password if (ptl_mgmt_password and (ptl_secret_dir ~ '/hardened-dc01') is file) else 'vagrant' }}"
+
+# --- Domain account passwords: random per lab --------------------------------
+# The domain is the prize and the DC is reachable from the first foothold (obj-03,
+# through the pivot), so NO domain password may be a value printed in this repo:
+# whoever read it could log in to the domain and skip the WEB01 root step (or, for
+# an admin account, the whole chain). Each one is an Ansible `password` lookup
+# persisted next to the management password (.vagrant/ptl, git-ignored), so
+# re-provisioning keeps the same value. The fixed two-letter prefix and "-26" end
+# guarantee the domain complexity rule (3 of the 4 character classes). The accounts
+# the chain leaks on purpose (svc-webbackup, dortega, jmolina, svc-inventory,
+# lromero, svc-deploy, adm-dortega) are leaked FROM the lab (a root-only file, a
+# share, a desk log, LSA secrets, an encrypted credential), never from the repo.
+# The one exception is svc-filesync, whose password is DELIBERATELY weak (a
+# rockyou word, see e17_targeted_roast) and protected by the lockout policy.
+ptl_pw_spec: "length=16 chars=ascii_letters,digits"
+# Re-apply these passwords on every run (ad-estructura: update_password always
+# instead of on_create), so a re-provisioned lab keeps AD equal to the values the
+# web seeds and the LSA loot carry. A playbook run on its own keeps on_create.
+ptl_force_passwords: true
+
+dsrm_password: "Ds-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/dsrm ' ~ ptl_pw_spec) }}-26"
+usuarios_password: "Us-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/usuarios ' ~ ptl_pw_spec) }}-26"
+
+# Per-user override (mirrors servicios_passwords). jmolina gets its own password:
+# it leaks in the helpdesk desk-visit log on WS01 (readable by the helpdesk group,
+# so by dortega) and is used for runas there (obj-08), so it must NOT be the shared
+# staff password.
+usuarios_passwords:
+  jmolina: "Fn-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/jmolina ' ~ ptl_pw_spec) }}-26"
+  # lromero (sysadmin, normal account): its credential is stored, AES-encrypted
+  # with a key next to it, by the directory-sync prep script on FS01 (obj-10 loot)
+  # and it holds AddSelf on GG_DirSync_Admins (obj-11). Own value, never printed.
+  lromero: "Lr-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/lromero ' ~ ptl_pw_spec) }}-26"
+# dortega (helpdesk technician, WinRM on WS01). Its ONLY leak is the AutoLogon
+# block of the WS01 build's unattend.xml on FS01's Deploy share (obj-06); the AD
+# side (smbwinrm_share) and the share (fs01_deploy_share) both read this value.
+dortega_password: "Hd-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/dortega ' ~ ptl_pw_spec) }}-24"
+# adm-* accounts (adm-lromero is a Domain Admin).
+admins_password: "Ad-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/admins ' ~ ptl_pw_spec) }}-26"
+servicios_password: "Sv-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/servicios ' ~ ptl_pw_spec) }}-26"
+
+# Per-service passwords: each service account gets its OWN secret, so recovering
+# one credential does NOT hand the player another. The chain leaks svc-webbackup
+# (root-only file on WEB01, obj-05) and svc-inventory (LSA secret on WS01, obj-09);
+# the other service accounts exist for realism and are not leaked. svc-filesync is
+# NOT here: its weak, crackable password is set by the role e17_targeted_roast. Any
+# service not listed here falls back to servicios_password above.
+servicios_passwords:
+  svc-ldapro: "Sv-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/svc-ldapro ' ~ ptl_pw_spec) }}-26"
+  svc-backup: "Sv-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/svc-backup ' ~ ptl_pw_spec) }}-26"
+  svc-squid: "Sv-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/svc-squid ' ~ ptl_pw_spec) }}-26"
+  svc-webbackup: "Wb-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/svc-webbackup ' ~ ptl_pw_spec) }}-26"
+  svc-inventory: "In-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/svc-inventory ' ~ ptl_pw_spec) }}-26"
+
+# Accounts the weakness roles create or reset. ansible/vars/{delegation,lateral}.yml
+# keep a fixed fallback for a playbook run on its own and take these in the full build.
+ptl_svc_deploy_password: "Dp-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/svc-deploy ' ~ ptl_pw_spec) }}-26"
+ptl_adm_dortega_password: "Wa-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/adm-dortega ' ~ ptl_pw_spec) }}-26"
+# pserrano (Backup Operator, ampliado obj-15): nobody ever needs its password. The player
+# resets it through svc-deploy's GenericAll, so a printed value would be a bypass.
+backup_operator_password: "Bo-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/pserrano ' ~ ptl_pw_spec) }}-26"
+# MSSQL01 `sa` (ampliado, obj-17): the player reaches it through IMPERSONATE only.
+mssql_sa_password: "Sa-{{ lookup('ansible.builtin.password', ptl_secret_dir ~ '/mssql-sa ' ~ ptl_pw_spec) }}-26"
+
+# --- Lab topology (reference; roles take routes from host_vars) ---------------
+lab_subnets:
+  edge: "10.50.0.0/24"
+  dmz: "10.10.50.0/24"
+  servers: "10.10.10.0/24"
+  users: "10.10.20.0/24"
+  storage: "10.10.40.0/24"

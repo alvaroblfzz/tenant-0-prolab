@@ -1,0 +1,150 @@
+# Crea la estructura de la empresa en Active Directory: OUs, grupos,
+# empleados, cuentas de administración y cuentas de servicio.
+# Los datos están en vars/empresa.yml.
+# Requisitos: dominio creado (dominio.yml) y, en el vault, domain_admin_password,
+# usuarios_password, admins_password y servicios_password.
+# Se puede lanzar las veces que haga falta: solo crea lo que falta y no
+# vuelve a cambiar las contraseñas de cuentas que ya existen.
+# Uso: ansible-playbook ad-estructura.yml --ask-vault-pass
+- name: Estructura de la empresa en Active Directory
+  hosts: dc01
+  gather_facts: false
+  vars_files:
+    - vars/empresa.yml
+
+  # Con NTLM, los módulos de AD no pueden reutilizar la sesión de WinRM para
+  # hablar con el dominio (no hay delegación de credenciales), así que se les
+  # pasan las del administrador del dominio a todos los de microsoft.ad.
+  module_defaults:
+    group/microsoft.ad.domain:
+      domain_username: "Administrator@{{ dominio_fqdn }}"
+      domain_password: "{{ domain_admin_password }}"
+
+  tasks:
+    - name: OU raíz de la empresa
+      microsoft.ad.ou:
+        name: "{{ empresa_ou }}"
+        path: "{{ dominio_dn }}"
+        description: "Todo lo de la empresa cuelga de aquí"
+
+    - name: OUs de primer nivel
+      microsoft.ad.ou:
+        name: "{{ item.nombre }}"
+        path: "{{ raiz_dn }}"
+        description: "{{ item.descripcion }}"
+      loop: "{{ ous_principales }}"
+      loop_control:
+        label: "{{ item.nombre }}"
+
+    - name: OUs de equipos
+      microsoft.ad.ou:
+        name: "{{ item }}"
+        path: "OU=Equipos,{{ raiz_dn }}"
+      loop: "{{ ous_equipos }}"
+
+    - name: Una OU por departamento dentro de Usuarios
+      microsoft.ad.ou:
+        name: "{{ item.key }}"
+        path: "OU=Usuarios,{{ raiz_dn }}"
+        description: "{{ item.value }}"
+      loop: "{{ departamentos | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Un grupo por departamento
+      microsoft.ad.group:
+        name: "GG_{{ item.key }}"
+        path: "OU=Grupos,{{ raiz_dn }}"
+        scope: global
+        category: security
+        description: "Personal de {{ item.value }}"
+      loop: "{{ departamentos | dict2items }}"
+      loop_control:
+        label: "GG_{{ item.key }}"
+
+    - name: Grupos de funciones
+      microsoft.ad.group:
+        name: "{{ item.nombre }}"
+        path: "OU=Grupos,{{ raiz_dn }}"
+        scope: global
+        category: security
+        description: "{{ item.descripcion }}"
+      loop: "{{ grupos_funcion }}"
+      loop_control:
+        label: "{{ item.nombre }}"
+
+    - name: Empleados
+      microsoft.ad.user:
+        identity: "{{ item.sam }}"
+        name: "{{ item.nombre }} {{ item.apellido }}"
+        sam_account_name: "{{ item.sam }}"
+        upn: "{{ item.sam }}@{{ dominio_fqdn }}"
+        firstname: "{{ item.nombre }}"
+        surname: "{{ item.apellido }}"
+        display_name: "{{ item.nombre }} {{ item.apellido }}"
+        company: "{{ empresa_nombre }}"
+        path: "OU={{ item.dep }},OU=Usuarios,{{ raiz_dn }}"
+        password: "{{ (usuarios_passwords | default({}))[item.sam] | default(usuarios_password) }}"
+        update_password: "{{ 'always' if (ptl_force_passwords | default(false) | bool) else 'on_create' }}"
+        enabled: true
+        attributes:
+          set:
+            title: "{{ item.puesto }}"
+            department: "{{ departamentos[item.dep] }}"
+        groups:
+          add: "{{ ['GG_' ~ item.dep] + (item.grupos | default([])) }}"
+      loop: "{{ usuarios }}"
+      loop_control:
+        label: "{{ item.sam }}"
+
+    - name: Cuentas de administración
+      microsoft.ad.user:
+        identity: "{{ item.sam }}"
+        name: "{{ item.nombre }} {{ item.apellido }} (admin)"
+        sam_account_name: "{{ item.sam }}"
+        upn: "{{ item.sam }}@{{ dominio_fqdn }}"
+        firstname: "{{ item.nombre }}"
+        surname: "{{ item.apellido }}"
+        display_name: "{{ item.nombre }} {{ item.apellido }} (admin)"
+        company: "{{ empresa_nombre }}"
+        description: "Cuenta privilegiada: solo para administrar"
+        path: "OU=Admins,{{ raiz_dn }}"
+        password: "{{ admins_password }}"
+        update_password: "{{ 'always' if (ptl_force_passwords | default(false) | bool) else 'on_create' }}"
+        enabled: true
+        groups:
+          add: "{{ item.grupos }}"
+      loop: "{{ admins }}"
+      loop_control:
+        label: "{{ item.sam }}"
+
+    - name: Cuentas de servicio
+      microsoft.ad.user:
+        identity: "{{ item.sam }}"
+        name: "{{ item.sam }}"
+        sam_account_name: "{{ item.sam }}"
+        upn: "{{ item.sam }}@{{ dominio_fqdn }}"
+        description: "{{ item.descripcion }}"
+        path: "OU=Servicios,{{ raiz_dn }}"
+        # Cada servicio con su propia contraseña (servicios_passwords); si no está
+        # listado, o solo existe el escalar (lab manual), usa servicios_password.
+        password: "{{ (servicios_passwords | default({}))[item.sam] | default(servicios_password) }}"
+        update_password: "{{ 'always' if (ptl_force_passwords | default(false) | bool) else 'on_create' }}"
+        password_never_expires: true
+        user_cannot_change_password: true
+        enabled: true
+      loop: "{{ servicios }}"
+      loop_control:
+        label: "{{ item.sam }}"
+
+    - name: Leer las cuentas que hay en la empresa
+      microsoft.ad.object_info:
+        ldap_filter: "(&(objectCategory=person)(objectClass=user))"
+        search_base: "{{ raiz_dn }}"
+        properties:
+          - sAMAccountName
+      register: cuentas
+
+    - name: Resumen
+      ansible.builtin.debug:
+        msg: "{{ cuentas.objects | map(attribute='sAMAccountName') | sort }}"

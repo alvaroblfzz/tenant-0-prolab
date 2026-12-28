@@ -1,0 +1,114 @@
+---
+# Genera las flags aleatorias de este despliegue: TENANT0{...}.
+# Cada escenario con flag recibe una.
+#
+# IMPORTANTE: el set se genera UNA sola vez y se reparte IGUAL a todos los hosts,
+# para que WEB01 (contenedores), el DC (roles de AD) y GW01 (scoreboard) usen
+# exactamente las mismas flags. (Antes se generaba por host -> cada máquina tenía
+# flags distintas y el scoreboard no cuadraba.)
+#
+# Este rol solo GENERA y GUARDA las flags en el fact `ctf_flags`; cada rol de
+# escenario las coloca luego en su sitio. La lista resuelta se escribe SOLO para
+# el organizador en soluciones/flags.txt (excluida del repo por .gitignore).
+#
+# PERSISTENCIA: el set también se guarda en {{ ptl_secret_dir }}/flags.json (igual que las
+# contraseñas del laboratorio) y se REUTILIZA en cada ejecución. Sin esto, re-aplicar
+# solo una play (p. ej. `--limit gw01`) generaba un set nuevo en el scoreboard mientras
+# WEB01 y las Windows conservaban el viejo, y ninguna flag plantada validaba. Una flag
+# que falte en el fichero (p. ej. al pasar de lite a ampliado) se genera y se añade; las
+# que ya existen no cambian. Un laboratorio nuevo (sin .vagrant/ptl) saca flags nuevas.
+
+# Si otra play de esta MISMA ejecución ya generó el set (p. ej. site.yml importa
+# vulns.yml y deploy.yml, y cada uno trae esta play), lo reutilizamos en vez de
+# regenerar flags distintas. Se calcula ANTES del bucle para que sea constante.
+- name: ¿Ya hay flags generadas en esta ejecución?
+  ansible.builtin.set_fact:
+    _flags_already: "{{ hostvars[ansible_play_hosts_all[0]]._ctf_flags is defined }}"
+  run_once: true
+
+- name: IDs de los escenarios que llevan flag
+  ansible.builtin.set_fact:
+    # Las rutas extra del perfil ampliado (S4U, SeBackup, ESC1, MSSQL01) SOLO en
+    # ampliado -> obj-14..obj-17; lite se queda en 13 flags.
+    flag_ids: "{{ _flag_ids_base + (_flag_ids_ampliado if (profile | default('lite')) == 'ampliado' else []) }}"
+  vars:
+    _flag_ids_base:
+      # Client sites on WEB01: Grafana hands over the Aether login (and a Medisync
+      # member login for the optional obj-02); Aether gives the single foothold.
+      - bank_grafana      # obj-01  KronoCapital: Grafana CVE-2021-43798 -> panel -> leaked Aether (+ Medisync) logins
+      - health_idor       # obj-02  Medisync: report IDOR -> confidential record (optional side objective)
+      - aether_cmdi       # obj-03  AetherIndustrial: diagnostics command injection -> RCE (the single foothold)
+      - xtenant           # obj-04  cross-tenant DB access to a co-hosted tenant (side objective)
+      - web01_root        # obj-05  tenant backup hook run as root -> root on WEB01 + svc-webbackup
+      # The domain: two machine pivots (FS01 share -> WS01 -> FS01 admin) and an ACL chain.
+      - fs01_share        # obj-06  FS01 Deploy share (Domain Users) -> unattend.xml -> dortega
+      - ws01_foothold     # obj-07  dortega WinRM -> shell on WS01
+      - e09_runas         # obj-08  helpdesk log -> jmolina -> runas -> jmolina-only loot
+      - ws01_system       # obj-09  jmolina's service -> SYSTEM on WS01 -> LSA: svc-inventory
+      - fs01_admin        # obj-10  GenericWrite -> targeted Kerberoast svc-filesync -> admin on FS01
+      - dc01_addself      # obj-11  lromero AddSelf -> GG_DirSync_Admins -> DirSync$
+      - e13_dcsync        # obj-12  WriteDacl on the domain -> DCSync -> reversible-encryption decoy password
+      - e14_persistencia  # obj-13  forged PAC (ghost group RID) -> Tier-0 vault
+    _flag_ids_ampliado:
+      - e11_delegacion    # obj-14  svc-deploy (WS02) constrained delegation (S4U) -> admin on DC01
+      - e08_sebackup      # obj-15  ACL (svc-deploy->pserrano) + Backup Operators -> SeBackup -> LSA secret
+      - e15_adcs          # obj-16  AD CS ESC1 (adm-dortega) on DC02
+      - e16_mssql         # obj-17  MSSQL01: svc-inventory -> IMPERSONATE sa -> xp_cmdshell
+  run_once: true
+
+# Las flags que este laboratorio ya tiene (de una ejecución anterior). Solo se leen los
+# ids de esta ejecución: un fichero con ids de más (p. ej. de un perfil ampliado) no
+# mete flags que el perfil actual no usa.
+- name: Cargar las flags ya guardadas de este laboratorio
+  ansible.builtin.set_fact:
+    _ctf_flags: >-
+      {{ dict(((lookup('ansible.builtin.file', ptl_flags_file, errors='ignore') | default('{}', true) | from_json)
+               | dict2items | selectattr('key', 'in', flag_ids) | list) | items2dict) }}
+  vars:
+    ptl_flags_file: "{{ (ptl_secret_dir | default('')) ~ '/flags.json' }}"
+  run_once: true
+  when: not _flags_already and (ptl_secret_dir | default('')) != ''
+
+- name: Generar una flag aleatoria por escenario que aún no la tenga (UNA vez, en el primer host)
+  ansible.builtin.set_fact:
+    _ctf_flags: >-
+      {{ _ctf_flags | default({}) | combine({
+           item: 'TENANT0{' ~ lookup('community.general.random_string',
+                   length=16, special=false, numbers=true, upper=false) ~ '}'
+         }) }}
+  loop: "{{ flag_ids | reject('in', _ctf_flags | default({})) | list }}"
+  run_once: true
+  when: not _flags_already
+
+- name: Repartir el MISMO set de flags a todos los hosts del play
+  ansible.builtin.set_fact:
+    ctf_flags: "{{ hostvars[ansible_play_hosts_all[0]]._ctf_flags }}"
+
+- name: Guardar el set para que las próximas ejecuciones lo reutilicen
+  ansible.builtin.copy:
+    content: "{{ ctf_flags | to_nice_json }}\n"
+    dest: "{{ ptl_secret_dir }}/flags.json"
+    mode: "0600"
+  delegate_to: localhost
+  run_once: true
+  when: (ptl_secret_dir | default('')) != ''
+
+- name: Asegurar la carpeta soluciones (solo organizador)
+  ansible.builtin.file:
+    path: "{{ playbook_dir }}/../../soluciones"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  run_once: true
+
+- name: Escribir la lista de flags SOLO para el organizador (en el control node)
+  ansible.builtin.copy:
+    content: |
+      # Flags de este despliegue — PRIVADO, no compartir con el jugador.
+      {% for id, flag in ctf_flags | dictsort %}
+      {{ id }}: {{ flag }}
+      {% endfor %}
+    dest: "{{ playbook_dir }}/../../soluciones/flags.txt"
+    mode: "0600"
+  delegate_to: localhost
+  run_once: true

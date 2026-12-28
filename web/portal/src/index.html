@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tenant 0 — Managed hosting for regulated industries</title>
+  <meta name="description" content="Tenant 0: managed multi-tenant hosting, dashboards and databases for banking, health and industrial clients, run from Madrid." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%231d1733'/%3E%3Cellipse cx='18' cy='18' rx='6.5' ry='9.3' fill='none' stroke='%23fff' stroke-width='2.9'/%3E%3Cpath d='M12.8 25.9L23.2 10.1' stroke='%23a98bf0' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+
+  <link rel="stylesheet" href="/assets/app.css" />
+
+  <!-- Tenant 0 theme: the dark header and hero of the public site -->
+  <style>
+    :root {
+      --t0-ink: #0b0c14; --t0-ink2: #11131f; --t0-line: #262a40;
+      --t0-text: #ecebf5; --t0-muted: #a3a8c3; --t0-dim: #737a97;
+      --t0-accent: #a98bf0; --t0-accent-strong: #7350d4; --t0-ok: #3fd2c0;
+      --t0-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace;
+    }
+    .t0-header { background: rgba(11, 12, 20, .94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-bottom: 1px solid var(--t0-line); }
+    .t0-brand { background: none; border: 0; padding: 0; }
+    .t0-wordmark { color: #fff; }
+    .t0-accent { color: var(--t0-accent); }
+    .t0-nav-link { background: none; border: 0; padding: 0; color: var(--t0-muted); transition: color .15s; }
+    .t0-nav-link:hover { color: #fff; }
+    .t0-btn, .t0-btn-ghost {
+      display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+      padding: .8rem 1.4rem; border-radius: .6rem; font-size: .875rem; font-weight: 600;
+      cursor: pointer; transition: background-color .15s, border-color .15s, color .15s;
+    }
+    .t0-btn { background: var(--t0-accent-strong); border: 1px solid var(--t0-accent-strong); color: #fff; }
+    .t0-btn:hover { background: #8463e0; border-color: #8463e0; }
+    .t0-btn-ghost { background: transparent; border: 1px solid #343957; color: var(--t0-text); }
+    .t0-btn-ghost:hover { background: #1a1d2e; border-color: #4a5075; }
+    .t0-btn--sm { padding: .6rem 1.1rem; }
+    .t0-menu-btn { background: none; border: 0; color: var(--t0-muted); }
+    .t0-menu-btn:hover { background: #1a1d2e; color: #fff; }
+    .t0-mobile { background: var(--t0-ink2); border-top: 1px solid var(--t0-line); }
+    .t0-mobile .t0-nav-link { display: block; width: 100%; text-align: left; padding: .5rem 0; font-size: .875rem; font-weight: 500; }
+    .t0-mobile__actions { padding-top: .75rem; border-top: 1px solid var(--t0-line); display: flex; flex-direction: column; gap: .6rem; }
+    .t0-mobile__actions .t0-btn, .t0-mobile__actions .t0-btn-ghost { width: 100%; }
+    .t0-header button:focus-visible, .t0-hero button:focus-visible { outline: 2px solid var(--t0-accent); outline-offset: 3px; border-radius: .4rem; }
+
+    .t0-hero {
+      position: relative; overflow: hidden; color: var(--t0-text); border-bottom: 1px solid var(--t0-line);
+      background:
+        radial-gradient(60rem 30rem at 88% -12%, rgba(115, 80, 212, .38), transparent 62%),
+        radial-gradient(42rem 26rem at -12% 112%, rgba(63, 210, 192, .13), transparent 60%),
+        var(--t0-ink);
+    }
+    .t0-hero__grid {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image: linear-gradient(rgba(255, 255, 255, .04) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(255, 255, 255, .04) 1px, transparent 1px);
+      background-size: 44px 44px;
+      -webkit-mask-image: radial-gradient(ellipse at 70% 30%, #000 25%, transparent 72%);
+      mask-image: radial-gradient(ellipse at 70% 30%, #000 25%, transparent 72%);
+    }
+    .t0-hero__inner { position: relative; padding-top: 4.5rem; padding-bottom: 3.5rem; }
+    .t0-hero__cols { display: grid; gap: 3rem; align-items: center; }
+    .t0-eyebrow {
+      display: inline-flex; align-items: center; gap: .55rem; padding: .38rem .9rem; border-radius: 999px;
+      border: 1px solid rgba(169, 139, 240, .35); background: rgba(115, 80, 212, .14); color: #dcd0ff;
+      font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    }
+    .t0-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--t0-ok); box-shadow: 0 0 0 3px rgba(63, 210, 192, .2); }
+    .t0-title { margin-top: 1.5rem; font-size: clamp(2.4rem, 5.4vw, 4.15rem); line-height: 1.04; font-weight: 800; letter-spacing: -.025em; color: #fff; }
+    .t0-lead { margin-top: 1.5rem; max-width: 38rem; font-size: 1.125rem; line-height: 1.65; color: var(--t0-muted); }
+    .t0-lead strong { color: var(--t0-text); font-weight: 600; }
+    .t0-ctas { margin-top: 2.25rem; display: flex; flex-wrap: wrap; gap: .9rem; }
+    .t0-term {
+      margin: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--t0-line); background: rgba(17, 19, 31, .9);
+      box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .75), 0 0 0 1px rgba(169, 139, 240, .08);
+    }
+    .t0-term__bar { display: flex; align-items: center; gap: .45rem; padding: .7rem 1rem; border-bottom: 1px solid var(--t0-line); background: #0f111b; }
+    .t0-term__bar span { width: .65rem; height: .65rem; border-radius: 50%; background: #2c3048; }
+    .t0-term__bar figcaption { margin-left: .5rem; font-family: var(--t0-mono); font-size: .75rem; color: var(--t0-dim); }
+    .t0-term__body { margin: 0; padding: 1.1rem 1.25rem 1.3rem; font-family: var(--t0-mono); font-size: .82rem; line-height: 1.75; color: var(--t0-text); white-space: pre; overflow-x: auto; }
+    .t0-term__body b { color: var(--t0-accent); font-weight: 600; }
+    .t0-term__body i { font-style: normal; color: var(--t0-ok); }
+    .t0-term__head, .t0-dim { color: var(--t0-dim); }
+    .t0-trusted { margin-top: 3.5rem; padding-top: 2rem; border-top: 1px solid var(--t0-line); }
+    .t0-trusted__label { font-size: .72rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--t0-dim); margin-bottom: 1.1rem; }
+    .t0-trusted__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem; }
+    .t0-client { display: flex; align-items: center; gap: .6rem; background: none; border: 0; padding: 0; color: var(--t0-muted); text-align: left; cursor: pointer; transition: color .15s; }
+    .t0-client:hover { color: #fff; }
+    .t0-client__mono {
+      flex: none; width: 1.9rem; height: 1.9rem; border-radius: .4rem; display: inline-flex; align-items: center; justify-content: center;
+      background: #181b2b; border: 1px solid var(--t0-line); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-weight: 700; font-size: .7rem; color: var(--t0-text);
+    }
+    .t0-client__name { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-weight: 700; font-size: .9rem; letter-spacing: -.01em; }
+    @media (min-width: 640px) { .t0-trusted__row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (min-width: 1024px) {
+      .t0-hero__inner { padding-top: 6rem; padding-bottom: 4.5rem; }
+      .t0-hero__cols { grid-template-columns: 1.08fr .92fr; gap: 4rem; }
+      .t0-trusted__row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    }
+    @media (prefers-reduced-motion: reduce) { .t0-header *, .t0-hero * { transition: none !important; } }
+  </style>
+</head>
+<body class="bg-white text-slatecorp-900 antialiased selection:bg-purplecorp-100 selection:text-purplecorp-900">
+
+  <!-- 1. Navigation bar -->
+  <header class="t0-header sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-20">
+        <!-- Logo Tenant 0: a slashed zero -->
+        <button type="button" onclick="navigateToHome()" class="t0-brand flex items-center gap-3 group cursor-pointer" aria-label="Tenant 0, home">
+          <svg class="w-9 h-9 transition-transform duration-200 group-hover:scale-105" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect width="36" height="36" rx="9" fill="#1d1733" />
+            <rect x="0.75" y="0.75" width="34.5" height="34.5" rx="8.25" stroke="#a98bf0" stroke-width="1.5" />
+            <ellipse cx="18" cy="18" rx="6.5" ry="9.3" stroke="#FFFFFF" stroke-width="2.9" />
+            <path d="M12.8 25.9L23.2 10.1" stroke="#a98bf0" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+          <span class="t0-wordmark font-display font-extrabold text-xl tracking-tight">Tenant<span class="t0-accent">&nbsp;0</span></span>
+        </button>
+
+        <!-- Desktop navigation -->
+        <nav class="hidden lg:flex items-center gap-8 text-sm font-medium" aria-label="Main navigation">
+          <button type="button" onclick="navigateToSection('soluciones')" class="t0-nav-link cursor-pointer">Solutions</button>
+          <button type="button" onclick="navigateToSubpage('catalogo-completo')" class="t0-nav-link cursor-pointer">Cases &amp; Integrations</button>
+          <button type="button" onclick="navigateToSubpage('plataforma')" class="t0-nav-link cursor-pointer">Platform</button>
+          <button type="button" onclick="navigateToSubpage('nosotros')" class="t0-nav-link cursor-pointer">About</button>
+          <button type="button" onclick="navigateToSubpage('recursos')" class="t0-nav-link cursor-pointer">Resources</button>
+        </nav>
+
+        <!-- Actions -->
+        <div class="hidden md:flex items-center gap-3">
+          <button type="button" onclick="navigateToSubpage('portal-clientes')" class="t0-btn-ghost t0-btn--sm">Client Portal</button>
+          <button type="button" onclick="navigateToSubpage('solicitar-demo')" class="t0-btn t0-btn--sm">Request Demo</button>
+        </div>
+
+        <!-- Mobile menu button -->
+        <button
+          type="button"
+          id="mobile-menu-btn"
+          onclick="toggleMobileMenu()"
+          class="t0-menu-btn lg:hidden p-2 rounded-lg cursor-pointer"
+          aria-label="Open navigation menu"
+          aria-expanded="false"
+        >
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile menu -->
+    <div id="mobile-menu" class="t0-mobile hidden lg:hidden px-4 py-5 space-y-3">
+      <button type="button" onclick="toggleMobileMenu(); navigateToSection('soluciones');" class="t0-nav-link cursor-pointer">Solutions</button>
+      <button type="button" onclick="toggleMobileMenu(); navigateToSubpage('catalogo-completo');" class="t0-nav-link cursor-pointer">Cases &amp; Integrations</button>
+      <button type="button" onclick="toggleMobileMenu(); navigateToSubpage('plataforma');" class="t0-nav-link cursor-pointer">Platform</button>
+      <button type="button" onclick="toggleMobileMenu(); navigateToSubpage('nosotros');" class="t0-nav-link cursor-pointer">About</button>
+      <button type="button" onclick="toggleMobileMenu(); navigateToSubpage('recursos');" class="t0-nav-link cursor-pointer">Resources</button>
+      <div class="t0-mobile__actions">
+        <button type="button" onclick="toggleMobileMenu(); navigateToSubpage('portal-clientes');" class="t0-btn-ghost">Client Portal</button>
+        <button type="button" onclick="toggleMobileMenu(); navigateToSubpage('solicitar-demo');" class="t0-btn">Request Demo</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Subpages (one per button) -->
+  <section id="subpage-shell" class="hidden min-h-[75vh] bg-slatecorp-50 border-b border-slatecorp-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div class="flex flex-wrap items-center justify-between gap-4 pb-6 mb-8 border-b border-slatecorp-200">
+        <nav class="flex items-center gap-2 text-xs sm:text-sm text-slatecorp-500" aria-label="Breadcrumb">
+          <button type="button" onclick="navigateToHome()" class="font-semibold text-purplecorp-900 hover:underline cursor-pointer">Home</button>
+          <span aria-hidden="true">/</span>
+          <span id="subpage-breadcrumb" class="text-slatecorp-700 font-medium">Subpage</span>
+        </nav>
+
+        <button
+          type="button"
+          onclick="navigateToHome()"
+          class="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-slatecorp-900 bg-white hover:bg-slatecorp-100 border border-slatecorp-200 rounded-lg transition-colors cursor-pointer"
+        >
+          <span aria-hidden="true">←</span> Back to the main page
+        </button>
+      </div>
+
+      <div id="subpage-content"></div>
+    </div>
+  </section>
+
+  <!-- Main view (home and sections) -->
+  <main id="home-view">
+    <!-- 2. Hero -->
+    <section class="t0-hero">
+      <div class="t0-hero__grid" aria-hidden="true"></div>
+      <div class="t0-hero__inner max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="t0-hero__cols">
+          <div>
+            <p class="t0-eyebrow"><span class="t0-dot" aria-hidden="true"></span>Managed multi-tenant hosting · Madrid</p>
+            <h1 class="t0-title font-display">Your tenant.<br />Our platform.<br /><span class="t0-accent">Zero</span> shared risk.</h1>
+            <p class="t0-lead">
+              <strong>Tenant 0</strong> runs the websites, dashboards and databases of banks, health insurers and
+              industrial operators on one managed platform. Every client gets its own isolated tenant, watched
+              around the clock by our operations team.
+            </p>
+            <div class="t0-ctas">
+              <button type="button" onclick="navigateToSubpage('solicitar-demo')" class="t0-btn">Request a demo</button>
+              <button type="button" onclick="navigateToSubpage('casos-exito')" class="t0-btn-ghost">View success stories</button>
+            </div>
+          </div>
+
+          <!-- Platform status -->
+          <figure class="t0-term">
+            <div class="t0-term__bar"><span></span><span></span><span></span><figcaption>ops@tenant0 · node eu-mad-1</figcaption></div>
+            <pre class="t0-term__body"><b>$</b> t0 tenants --status
+<span class="t0-term__head">TENANT        SINCE        STATE</span>
+<b>tenant-0</b>      2014         <i>isolated ✓</i>
+kronocapital  2017         <i>isolated ✓</i>
+medisync      2019         <i>isolated ✓</i>
+aether        2022         <i>isolated ✓</i>
+
+<span class="t0-dim">4/4 tenants healthy · uptime 99.99%</span>
+<span class="t0-dim">last isolation audit: 2026-12-01</span></pre>
+          </figure>
+        </div>
+
+        <!-- Clients -->
+        <div class="t0-trusted">
+          <p class="t0-trusted__label">Trusted with our infrastructure</p>
+          <div class="t0-trusted__row">
+            <button type="button" onclick="navigateToSubpage('caso-nortegrid')" class="t0-client">
+              <span class="t0-client__mono">NT</span><span class="t0-client__name">NorteGrid</span>
+            </button>
+            <button type="button" onclick="navigateToSubpage('caso-valora')" class="t0-client">
+              <span class="t0-client__mono">VL</span><span class="t0-client__name">ValoraLogística</span>
+            </button>
+            <button type="button" onclick="navigateToSubpage('caso-krono')" class="t0-client">
+              <span class="t0-client__mono">K2</span><span class="t0-client__name">KronoCapital</span>
+            </button>
+            <button type="button" onclick="navigateToSubpage('caso-medisync')" class="t0-client">
+              <span class="t0-client__mono">MS</span><span class="t0-client__name">Medisync Salud</span>
+            </button>
+            <button type="button" onclick="navigateToSubpage('caso-aether')" class="t0-client">
+              <span class="t0-client__mono">AX</span><span class="t0-client__name">AetherIndustrial</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Solutions -->
+    <section id="soluciones" class="py-20 lg:py-24 bg-slatecorp-50 border-b border-slatecorp-200/70">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="max-w-3xl mb-14">
+          <span class="text-xs font-bold uppercase tracking-widest text-purplecorp-700">Platform &amp; Services</span>
+          <h2 class="mt-2 font-display text-3xl sm:text-4xl font-bold text-slatecorp-900 tracking-tight">
+            One platform, every client in its own tenant
+          </h2>
+          <p class="mt-4 text-base sm:text-lg text-slatecorp-700">
+            Hosting, data and operations for regulated clients, delivered from the Tenant 0 platform under the same standards of traceability and performance.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-7">
+          <article class="bg-white rounded-xl p-7 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 rounded-lg bg-purplecorp-50 border border-purplecorp-100 text-purplecorp-800 flex items-center justify-center mb-5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                </svg>
+              </div>
+              <h3 class="font-display text-xl font-bold text-slatecorp-900">Hybrid Cloud Architecture</h3>
+              <p class="mt-3 text-sm sm:text-base text-slatecorp-700 leading-relaxed">
+                Design and operation of multi-cloud and on-premise topologies with segmented private networks, automated infrastructure-as-code deployment and verified disaster recovery.
+              </p>
+            </div>
+            <div class="mt-6 pt-4 border-t border-slatecorp-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onclick="navigateToSubpage('arq-cloud')"
+                class="inline-flex items-center gap-1.5 text-sm font-semibold text-purplecorp-800 hover:text-purplecorp-600 transition-colors cursor-pointer"
+              >
+                Explore architecture <span aria-hidden="true">→</span>
+              </button>
+              <button
+                type="button"
+                onclick="navigateToSubpage('area-cloud')"
+                class="text-xs font-medium text-slatecorp-500 hover:text-purplecorp-800 cursor-pointer"
+              >
+                Filter area
+              </button>
+            </div>
+          </article>
+
+          <article class="bg-white rounded-xl p-7 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 rounded-lg bg-purplecorp-50 border border-purplecorp-100 text-purplecorp-800 flex items-center justify-center mb-5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582 4 8 4s8-1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+                </svg>
+              </div>
+              <h3 class="font-display text-xl font-bold text-slatecorp-900">AI-Driven Data Orchestration</h3>
+              <p class="mt-3 text-sm sm:text-base text-slatecorp-700 leading-relaxed">
+                Real-time ingestion pipelines, governed lakehouses and analytical models embedded directly into business operations, with strict access control and data quality.
+              </p>
+            </div>
+            <div class="mt-6 pt-4 border-t border-slatecorp-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onclick="navigateToSubpage('arq-datos')"
+                class="inline-flex items-center gap-1.5 text-sm font-semibold text-purplecorp-800 hover:text-purplecorp-600 transition-colors cursor-pointer"
+              >
+                Explore architecture <span aria-hidden="true">→</span>
+              </button>
+              <button
+                type="button"
+                onclick="navigateToSubpage('area-datos')"
+                class="text-xs font-medium text-slatecorp-500 hover:text-purplecorp-800 cursor-pointer"
+              >
+                Filter area
+              </button>
+            </div>
+          </article>
+
+          <article class="bg-white rounded-xl p-7 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 rounded-lg bg-purplecorp-50 border border-purplecorp-100 text-purplecorp-800 flex items-center justify-center mb-5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                </svg>
+              </div>
+              <h3 class="font-display text-xl font-bold text-slatecorp-900">Legacy Systems Integration</h3>
+              <p class="mt-3 text-sm sm:text-base text-slatecorp-700 leading-relaxed">
+                Progressive modernization through secure API layers, resilient message queues and high-availability connectors that preserve critical-system continuity with no abrupt downtime.
+              </p>
+            </div>
+            <div class="mt-6 pt-4 border-t border-slatecorp-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onclick="navigateToSubpage('arq-legacy')"
+                class="inline-flex items-center gap-1.5 text-sm font-semibold text-purplecorp-800 hover:text-purplecorp-600 transition-colors cursor-pointer"
+              >
+                Explore architecture <span aria-hidden="true">→</span>
+              </button>
+              <button
+                type="button"
+                onclick="navigateToSubpage('area-legacy')"
+                class="text-xs font-medium text-slatecorp-500 hover:text-purplecorp-800 cursor-pointer"
+              >
+                Filter area
+              </button>
+            </div>
+          </article>
+
+          <article class="bg-white rounded-xl p-7 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 rounded-lg bg-purplecorp-50 border border-purplecorp-100 text-purplecorp-800 flex items-center justify-center mb-5">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+              </div>
+              <h3 class="font-display text-xl font-bold text-slatecorp-900">Compliance & Governance</h3>
+              <p class="mt-3 text-sm sm:text-base text-slatecorp-700 leading-relaxed">
+                Automated regulatory controls, continuous configuration auditing, granular identity management and technical documentation aligned with international corporate frameworks.
+              </p>
+            </div>
+            <div class="mt-6 pt-4 border-t border-slatecorp-100 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onclick="navigateToSubpage('arq-gobernanza')"
+                class="inline-flex items-center gap-1.5 text-sm font-semibold text-purplecorp-800 hover:text-purplecorp-600 transition-colors cursor-pointer"
+              >
+                Explore architecture <span aria-hidden="true">→</span>
+              </button>
+              <button
+                type="button"
+                onclick="navigateToSubpage('area-gobernanza')"
+                class="text-xs font-medium text-slatecorp-500 hover:text-purplecorp-800 cursor-pointer"
+              >
+                Filter area
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Figures -->
+    <section id="metricas" class="py-16 lg:py-20 bg-purplecorp-900 text-white">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 divide-y sm:divide-y-0 lg:divide-x divide-white/15">
+          <div class="pt-4 sm:pt-0 lg:px-6 first:pl-0">
+            <div class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white">99.99%</div>
+            <p class="mt-1.5 text-sm font-medium text-purplecorp-100">Guaranteed SLA</p>
+            <p class="mt-1 text-xs text-white/70">Target availability per service-level agreement in production environments.</p>
+          </div>
+
+          <div class="pt-6 sm:pt-0 lg:px-6">
+            <div class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white">100%</div>
+            <p class="mt-1.5 text-sm font-medium text-purplecorp-100">Tenant Isolation</p>
+            <p class="mt-1 text-xs text-white/70">Every client runs in its own tenant, audited every quarter.</p>
+          </div>
+
+          <div class="pt-6 sm:pt-0 lg:px-6">
+            <div class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-snug">ISO 27001 &amp; SOC2 Type II</div>
+            <p class="mt-1.5 text-sm font-medium text-purplecorp-100">Governance Standards</p>
+            <p class="mt-1 text-xs text-white/70">Processes audited under operational and continuity controls.</p>
+          </div>
+
+          <div class="pt-6 sm:pt-0 lg:px-6">
+            <div class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white">24/7</div>
+            <p class="mt-1.5 text-sm font-medium text-purplecorp-100">Engineering Support</p>
+            <p class="mt-1 text-xs text-white/70">Direct access to platform engineers with tiered response.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Case studies and integrations: search and filters -->
+    <section id="casos-integraciones" class="py-20 lg:py-28 bg-white border-b border-slatecorp-200">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-10">
+          <div class="max-w-2xl">
+            <span class="text-xs font-bold uppercase tracking-widest text-purplecorp-700">Operational Evidence &amp; Ecosystem</span>
+            <h2 class="mt-2 font-display text-3xl sm:text-4xl font-bold text-slatecorp-900 tracking-tight">
+              Verified success stories and integrations
+            </h2>
+            <p class="mt-3 text-base text-slatecorp-700">
+              Filter real client implementations and production-ready connectors by domain, technology or keyword.
+            </p>
+          </div>
+          <div id="catalog-counter" class="text-xs font-semibold text-slatecorp-500 bg-slatecorp-50 border border-slatecorp-200 px-3.5 py-2 rounded-lg self-start lg:self-auto">
+            Showing 6 results
+          </div>
+        </div>
+
+        <!-- Search bar and filters -->
+        <div class="bg-slatecorp-50 border border-slatecorp-200 rounded-2xl p-4 sm:p-6 mb-10 space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-7 relative">
+              <label for="catalog-search" class="sr-only">Search success stories or integrations</label>
+              <svg class="w-4 h-4 text-slatecorp-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                type="search"
+                id="catalog-search"
+                oninput="applyCatalogFilters()"
+                placeholder="Search by client, connector (SAP, Snowflake, Kafka, Okta) or architecture..."
+                class="w-full pl-10 pr-4 py-2.5 text-sm rounded-lg border border-slatecorp-200 bg-white text-slatecorp-900 placeholder-slatecorp-500 focus:outline-none focus:ring-2 focus:ring-purplecorp-600 focus:border-purplecorp-600"
+              />
+            </div>
+
+            <div class="lg:col-span-3">
+              <label for="catalog-type" class="sr-only">Filter by item type</label>
+              <select
+                id="catalog-type"
+                onchange="applyCatalogFilters()"
+                class="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slatecorp-200 bg-white text-slatecorp-900 focus:outline-none focus:ring-2 focus:ring-purplecorp-600"
+              >
+                <option value="all">All types (Cases + Integrations)</option>
+                <option value="caso">Success Stories only</option>
+                <option value="integracion">Enterprise Integrations only</option>
+              </select>
+            </div>
+
+            <div class="lg:col-span-2 flex">
+              <button
+                type="button"
+                onclick="navigateToSubpage('filtros-reset')"
+                class="w-full py-2.5 px-4 text-sm font-semibold text-slatecorp-700 bg-white hover:bg-slatecorp-100 border border-slatecorp-200 rounded-lg transition-colors cursor-pointer"
+              >
+                Clear filters
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-1" role="group" aria-label="Filter by category">
+            <button type="button" data-category="all" onclick="navigateToSubpage('area-todas')" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-purplecorp-900 text-white transition-colors cursor-pointer">
+              All areas
+            </button>
+            <button type="button" data-category="cloud" onclick="navigateToSubpage('area-cloud')" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slatecorp-700 border border-slatecorp-200 hover:border-purplecorp-800/40 hover:text-purplecorp-900 transition-colors cursor-pointer">
+              Hybrid Cloud
+            </button>
+            <button type="button" data-category="datos-ia" onclick="navigateToSubpage('area-datos')" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slatecorp-700 border border-slatecorp-200 hover:border-purplecorp-800/40 hover:text-purplecorp-900 transition-colors cursor-pointer">
+              Data & AI
+            </button>
+            <button type="button" data-category="legacy" onclick="navigateToSubpage('area-legacy')" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slatecorp-700 border border-slatecorp-200 hover:border-purplecorp-800/40 hover:text-purplecorp-900 transition-colors cursor-pointer">
+              Legacy Systems
+            </button>
+            <button type="button" data-category="gobernanza" onclick="navigateToSubpage('area-gobernanza')" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-slatecorp-700 border border-slatecorp-200 hover:border-purplecorp-800/40 hover:text-purplecorp-900 transition-colors cursor-pointer">
+              Governance
+            </button>
+          </div>
+        </div>
+
+        <div id="catalog-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <article
+            data-type="caso"
+            data-category="cloud"
+            data-search="nortegrid red electrica cloud hibrida kubernetes failover latencia 99.99"
+            class="catalog-item bg-white rounded-xl p-6 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <span class="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-purplecorp-50 text-purplecorp-900 border border-purplecorp-100">
+                  Success Story · Hybrid Cloud
+                </span>
+                <span class="text-xs font-semibold text-purplecorp-700">-42% latency</span>
+              </div>
+              <h3 class="font-display text-lg font-bold text-slatecorp-900">NorteGrid — Real-Time Grid Telemetry</h3>
+              <p class="mt-2.5 text-sm text-slatecorp-700 leading-relaxed">
+                Unifying regional control centers and private clusters under a hybrid mesh with automatic failover and continuous traceability.
+              </p>
+            </div>
+            <div class="mt-5 pt-4 border-t border-slatecorp-100 flex items-center justify-between text-xs text-slatecorp-500">
+              <span>Stack: Kubernetes · Terraform</span>
+              <button type="button" onclick="navigateToSubpage('ficha-nortegrid')" class="font-semibold text-purplecorp-800 hover:underline cursor-pointer">View summary →</button>
+            </div>
+          </article>
+
+          <article
+            data-type="caso"
+            data-category="datos-ia"
+            data-search="valora logistica cadena suministro analitica predictiva ingesta streaming datos"
+            class="catalog-item bg-white rounded-xl p-6 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <span class="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-purplecorp-50 text-purplecorp-900 border border-purplecorp-100">
+                  Success Story · Data & AI
+                </span>
+                <span class="text-xs font-semibold text-purplecorp-700">3.4M events/min</span>
+              </div>
+              <h3 class="font-display text-lg font-bold text-slatecorp-900">ValoraLogística — Route & Stock Forecasting</h3>
+              <p class="mt-2.5 text-sm text-slatecorp-700 leading-relaxed">
+                A unified pipeline of fleet and warehouse events feeding demand models with verified data lineage and unified operational dashboards.
+              </p>
+            </div>
+            <div class="mt-5 pt-4 border-t border-slatecorp-100 flex items-center justify-between text-xs text-slatecorp-500">
+              <span>Stack: Kafka · Lakehouse · dbt</span>
+              <button type="button" onclick="navigateToSubpage('ficha-valora')" class="font-semibold text-purplecorp-800 hover:underline cursor-pointer">View summary →</button>
+            </div>
+          </article>
+
+          <article
+            data-type="caso"
+            data-category="legacy"
+            data-search="kronocapital core bancario legacy apis eventos conciliacion sin cortes"
+            class="catalog-item bg-white rounded-xl p-6 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <span class="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-purplecorp-50 text-purplecorp-900 border border-purplecorp-100">
+                  Success Story · Legacy Systems
+                </span>
+                <span class="text-xs font-semibold text-purplecorp-700">0 min downtime</span>
+              </div>
+              <h3 class="font-display text-lg font-bold text-slatecorp-900">KronoCapital — Modern Gateway over a Legacy Core</h3>
+              <p class="mt-2.5 text-sm text-slatecorp-700 leading-relaxed">
+                Secure exposure of legacy financial services through idempotent adapters and transactional queues, without replacing the operating core.
+              </p>
+            </div>
+            <div class="mt-5 pt-4 border-t border-slatecorp-100 flex items-center justify-between text-xs text-slatecorp-500">
+              <span>Stack: API Gateway · gRPC · MQ</span>
+              <button type="button" onclick="navigateToSubpage('ficha-krono')" class="font-semibold text-purplecorp-800 hover:underline cursor-pointer">View summary →</button>
+            </div>
+          </article>
+
+          <article
+            data-type="integracion"
+            data-category="legacy"
+            data-search="sap s4hana erp conector bidireccional inventario facturacion batch streaming"
+            class="catalog-item bg-white rounded-xl p-6 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <span class="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slatecorp-100 text-slatecorp-900 border border-slatecorp-200">
+                  Integration · ERP &amp; Legacy
+                </span>
+                <span class="text-xs font-semibold text-slatecorp-500">Bidirectional</span>
+              </div>
+              <h3 class="font-display text-lg font-bold text-slatecorp-900">SAP S/4HANA Connector &amp; RFC Bridge</h3>
+              <p class="mt-2.5 text-sm text-slatecorp-700 leading-relaxed">
+                Controlled synchronization of master data, orders and accounting entries between SAP environments and modern microservices, with retries and audit logging.
+              </p>
+            </div>
+            <div class="mt-5 pt-4 border-t border-slatecorp-100 flex items-center justify-between text-xs text-slatecorp-500">
+              <span>Protocols: OData · IDoc · TLS 1.3</span>
+              <button type="button" onclick="navigateToSubpage('ficha-sap')" class="font-semibold text-purplecorp-800 hover:underline cursor-pointer">View datasheet →</button>
+            </div>
+          </article>
+
+          <article
+            data-type="integracion"
+            data-category="datos-ia"
+            data-search="snowflake databricks data warehouse lakehouse catalogo gobernanza sql"
+            class="catalog-item bg-white rounded-xl p-6 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <span class="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slatecorp-100 text-slatecorp-900 border border-slatecorp-200">
+                  Integration · Data & AI
+                </span>
+                <span class="text-xs font-semibold text-slatecorp-500">Real time</span>
+              </div>
+              <h3 class="font-display text-lg font-bold text-slatecorp-900">Sync Hub for Snowflake &amp; Data Lakehouses</h3>
+              <p class="mt-2.5 text-sm text-slatecorp-700 leading-relaxed">
+                Automated materialization of analytical tables, sensitive-field masking and schema validation before publishing to BI and AI teams.
+              </p>
+            </div>
+            <div class="mt-5 pt-4 border-t border-slatecorp-100 flex items-center justify-between text-xs text-slatecorp-500">
+              <span>Format: Apache Iceberg · Parquet</span>
+              <button type="button" onclick="navigateToSubpage('ficha-snowflake')" class="font-semibold text-purplecorp-800 hover:underline cursor-pointer">View datasheet →</button>
+            </div>
+          </article>
+
+          <article
+            data-type="integracion"
+            data-category="gobernanza"
+            data-search="okta entra id sso saml oidc identidades rbac auditoria accesos"
+            class="catalog-item bg-white rounded-xl p-6 border border-slatecorp-200 shadow-card hover:shadow-card-hover transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <span class="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slatecorp-100 text-slatecorp-900 border border-slatecorp-200">
+                  Integration · Governance
+                </span>
+                <span class="text-xs font-semibold text-slatecorp-500">SSO / RBAC</span>
+              </div>
+              <h3 class="font-display text-lg font-bold text-slatecorp-900">Identity Federation (Okta / Microsoft Entra)</h3>
+              <p class="mt-2.5 text-sm text-slatecorp-700 leading-relaxed">
+                Automatic role provisioning, token rotation and centralized access logs to meet internal policies and periodic reviews.
+              </p>
+            </div>
+            <div class="mt-5 pt-4 border-t border-slatecorp-100 flex items-center justify-between text-xs text-slatecorp-500">
+              <span>Standards: SAML 2.0 · OIDC · SCIM</span>
+              <button type="button" onclick="navigateToSubpage('ficha-identidades')" class="font-semibold text-purplecorp-800 hover:underline cursor-pointer">View datasheet →</button>
+            </div>
+          </article>
+        </div>
+
+        <div id="catalog-empty" class="hidden mt-8 rounded-2xl border border-dashed border-slatecorp-200 bg-slatecorp-50 p-10 text-center">
+          <p class="font-display font-bold text-base text-slatecorp-900">No cases or integrations match that criteria</p>
+          <p class="mt-1 text-sm text-slatecorp-700">Try another term like<span class="font-semibold">SAP</span>, <span class="font-semibold">Kafka</span>, <span class="font-semibold">SSO</span> or reset the filters.</p>
+          <button
+            type="button"
+            onclick="navigateToSubpage('filtros-reset')"
+            class="mt-4 px-4 py-2 text-xs font-semibold text-white bg-purplecorp-900 hover:bg-purplecorp-800 rounded-lg cursor-pointer"
+          >
+            Reset search and filters
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. About us -->
+    <section id="nosotros" class="py-20 lg:py-28 bg-white border-b border-slatecorp-100">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div class="lg:col-span-7">
+            <span class="text-xs font-bold uppercase tracking-widest text-purplecorp-700">Culture &amp; Synergy</span>
+            <h2 class="mt-2 font-display text-3xl sm:text-4xl font-bold text-slatecorp-900 tracking-tight">
+              A strategic partner where engineering and operations work as one team
+            </h2>
+            <p class="mt-5 text-base sm:text-lg text-slatecorp-700 leading-relaxed">
+              Tenant 0 started in Madrid as PurpleLab, an infrastructure consultancy, and grew into a managed-hosting provider for regulated industries. The name comes from our own platform: the provider's systems run as tenant 0, the first tenant on every node, and every client tenant is built from the same hardened template. Our multidisciplinary teams work shoulder to shoulder with our clients' technical departments to build maintainable, predictable platforms ready for corporate growth.
+            </p>
+            <p class="mt-4 text-base text-slatecorp-700 leading-relaxed">
+              Headquartered in Madrid's financial district with distributed engineering hubs, we combine architectural rigor, transparent documentation and iterative delivery cycles that bring measurable value from the very first weeks.
+            </p>
+          </div>
+
+          <div id="sinergia" class="lg:col-span-5 bg-slatecorp-50 rounded-2xl p-7 border border-slatecorp-200 space-y-5">
+            <h3 class="font-display text-lg font-bold text-slatecorp-900">Pillars of our operational synergy</h3>
+
+            <div class="flex items-start gap-3.5">
+              <div class="w-8 h-8 rounded-lg bg-purplecorp-900 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">01</div>
+              <div>
+                <h4 class="font-semibold text-sm text-slatecorp-900">DevOps & DataOps Alignment</h4>
+                <p class="text-xs sm:text-sm text-slatecorp-700 mt-0.5">Shared testing, deployment and observability flows across code and data.</p>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-3.5">
+              <div class="w-8 h-8 rounded-lg bg-purplecorp-800 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">02</div>
+              <div>
+                <h4 class="font-semibold text-sm text-slatecorp-900">Modular, Decoupled Architecture</h4>
+                <p class="text-xs sm:text-sm text-slatecorp-700 mt-0.5">Decoupled components that let services evolve without rewriting the core.</p>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-3.5">
+              <div class="w-8 h-8 rounded-lg bg-purplecorp-600 text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">03</div>
+              <div>
+                <h4 class="font-semibold text-sm text-slatecorp-900">Continuous Knowledge Transfer</h4>
+                <p class="text-xs sm:text-sm text-slatecorp-700 mt-0.5">Clear runbooks, operational dashboards and technical guidance for your internal team.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Contact form -->
+    <section id="contacto" class="py-20 lg:py-28 bg-slatecorp-50">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12">
+          <div class="lg:col-span-5">
+            <span class="text-xs font-bold uppercase tracking-widest text-purplecorp-700">Corporate Contact</span>
+            <h2 class="mt-2 font-display text-3xl sm:text-4xl font-bold text-slatecorp-900 tracking-tight">
+              Let's talk about your next technology milestone
+            </h2>
+            <p class="mt-4 text-base text-slatecorp-700 leading-relaxed">
+              Fill in the form to schedule a technical session with our solutions architects or request a demo of the Tenant 0 platform.
+            </p>
+
+            <div class="mt-8 space-y-4 text-sm text-slatecorp-700">
+              <div class="p-4 rounded-xl bg-white border border-slatecorp-200">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slatecorp-500">Corporate email</p>
+                <p class="mt-1 font-semibold text-slatecorp-900">contact@tenant0.lab</p>
+              </div>
+              <div class="p-4 rounded-xl bg-white border border-slatecorp-200">
+                <p class="text-xs font-semibold uppercase tracking-wider text-slatecorp-500">Head Office</p>
+                <p class="mt-1 font-semibold text-slatecorp-900">Paseo de la Castellana 216, Floor 14 · 28046 Madrid</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7">
+            <div class="bg-white rounded-2xl p-6 sm:p-9 border border-slatecorp-200 shadow-card">
+              <form id="contact-form" onsubmit="handleContactSubmit(event)" novalidate class="space-y-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div>
+                    <label for="full-name" class="block text-sm font-semibold text-slatecorp-900 mb-1.5">Full name *</label>
+                    <input
+                      type="text"
+                      id="full-name"
+                      name="fullName"
+                      required
+                      placeholder="Elena Navarro"
+                      class="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slatecorp-200 bg-white text-slatecorp-900 placeholder-slatecorp-500/70 focus:outline-none focus:ring-2 focus:ring-purplecorp-600 focus:border-purplecorp-600"
+                    />
+                  </div>
+                  <div>
+                    <label for="work-email" class="block text-sm font-semibold text-slatecorp-900 mb-1.5">Corporate email *</label>
+                    <input
+                      type="email"
+                      id="work-email"
+                      name="workEmail"
+                      required
+                      placeholder="e.navarro@company.com"
+                      class="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slatecorp-200 bg-white text-slatecorp-900 placeholder-slatecorp-500/70 focus:outline-none focus:ring-2 focus:ring-purplecorp-600 focus:border-purplecorp-600"
+                    />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div>
+                    <label for="company-name" class="block text-sm font-semibold text-slatecorp-900 mb-1.5">Company *</label>
+                    <input
+                      type="text"
+                      id="company-name"
+                      name="companyName"
+                      required
+                      placeholder="Iberia Business Group"
+                      class="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slatecorp-200 bg-white text-slatecorp-900 placeholder-slatecorp-500/70 focus:outline-none focus:ring-2 focus:ring-purplecorp-600 focus:border-purplecorp-600"
+                    />
+                  </div>
+                  <div>
+                    <label for="infra-size" class="block text-sm font-semibold text-slatecorp-900 mb-1.5">Infrastructure size *</label>
+                    <select
+                      id="infra-size"
+                      name="infraSize"
+                      required
+                      class="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slatecorp-200 bg-white text-slatecorp-900 focus:outline-none focus:ring-2 focus:ring-purplecorp-600 focus:border-purplecorp-600"
+                    >
+                      <option value="">Select a range</option>
+                      <option value="1-50 servers / microservices">1 – 50 nodes or services</option>
+                      <option value="51-250 servers / microservices">51 – 250 nodes or services</option>
+                      <option value="251-1000 servers / microservices">251 – 1,000 nodes or services</option>
+                      <option value="More than 1000 nodes / global environment">More than 1,000 nodes / global environment</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label for="message" class="block text-sm font-semibold text-slatecorp-900 mb-1.5">Message and project goals *</label>
+                  <textarea
+                    id="message"
+                    name="message"
+                    rows="4"
+                    required
+                    placeholder="Briefly describe your priorities in cloud architecture, data or systems integration..."
+                    class="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slatecorp-200 bg-white text-slatecorp-900 placeholder-slatecorp-500/70 focus:outline-none focus:ring-2 focus:ring-purplecorp-600 focus:border-purplecorp-600"
+                  ></textarea>
+                </div>
+
+                <div id="form-feedback" class="hidden rounded-lg p-3.5 text-sm font-medium" role="alert"></div>
+
+                <div class="flex items-center justify-between gap-4 pt-1">
+                  <span class="text-xs text-slatecorp-500">Typical response within 24 business hours.</span>
+                  <button
+                    type="submit"
+                    class="px-6 py-3 text-sm font-semibold text-white bg-purplecorp-900 hover:bg-purplecorp-800 rounded-lg shadow-sm transition-colors cursor-pointer"
+                  >
+                    Submit request
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-slatecorp-900 text-slatecorp-200 py-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+      <span>© 2026 Tenant 0 Hosting S.L. (formerly PurpleLab). All rights reserved.</span>
+      <div class="flex items-center gap-6">
+        <button type="button" onclick="navigateToSubpage('portal-clientes')" class="hover:text-white cursor-pointer">Client Portal</button>
+        <button type="button" onclick="navigateToSubpage('solicitar-demo')" class="hover:text-white cursor-pointer">Request Demo</button>
+        <button type="button" onclick="navigateToSubpage('recursos')" class="hover:text-white cursor-pointer">Documentation</button>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const SUBPAGES = {
+      'portal-clientes': {
+        breadcrumb: 'Client Portal',
+        tag: 'Operational Access',
+        title: 'Tenant 0 Client Portal',
+        summary: 'View cluster telemetry, SLA status, engineering tickets and deployment artifacts from a single place.',
+        points: [
+          'Availability and latency panel per region with 90-day history.',
+          'Management of maintenance windows, runbooks and change approvals.',
+          'Download of audit reports and SSO/SAML access logs.'
+        ],
+        ctaLabel: 'Request credentials or a demo',
+        ctaTarget: 'solicitar-demo'
+      },
+      'solicitar-demo': {
+        breadcrumb: 'Request Demo',
+        tag: 'Technical Session',
+        title: 'Request a Corporate Demo',
+        summary: 'Schedule a 45-minute hands-on review with data and infrastructure architects, tailored to your current topology.',
+        points: [
+          'Assessment of bottlenecks in pipelines, hybrid networks or legacy systems.',
+          'Walkthrough of enterprise connectors, data governance and automation.',
+          'Initial phase proposal and effort estimate, no commitment.'
+        ],
+        ctaLabel: 'View related success stories',
+        ctaTarget: 'casos-exito'
+      },
+      'casos-exito': {
+        breadcrumb: 'Success Stories',
+        tag: 'Production Results',
+        title: 'Enterprise Success Stories',
+        summary: 'Real implementations in energy, logistics, banking, healthcare and industry, with verified performance and continuity metrics.',
+        points: [
+          'NorteGrid: hybrid mesh with a 42% reduction in interregional latency.',
+          'ValoraLogística: sustained ingestion of 3.4 million events per minute.',
+          'KronoCapital: a modern gateway over a banking core with no service downtime.'
+        ],
+        ctaLabel: 'Explore the full catalog',
+        ctaTarget: 'catalogo-completo'
+      },
+      'catalogo-completo': {
+        breadcrumb: 'Cases & Integrations',
+        tag: 'Technical Catalog',
+        title: 'Enterprise Success Stories & Integrations',
+        summary: 'Production-ready connectors and reference cases organized by operational domain.',
+        points: [
+          'Bidirectional connectors for SAP S/4HANA, Snowflake, Kafka and identity providers.',
+          'Validated schemas, retries with a dead-letter queue and correlation-based traceability.',
+          'Compatible with multi-cloud deployments and isolated on-premise environments.'
+        ],
+        ctaLabel: 'Request a tailored architecture',
+        ctaTarget: 'solicitar-demo'
+      },
+      'plataforma': {
+        breadcrumb: 'Platform',
+        tag: 'Operational Core',
+        title: 'Tenant 0 Platform & Operational Synergy',
+        summary: 'Standardized deployments, unified observability and governance policies across development, data and operations teams.',
+        points: [
+          'Modular infrastructure-as-code with automated validations before applying.',
+          'Correlated metrics, traces and logs from ingestion through to the application.',
+          'Role-based access controls and continuous change logging.'
+        ],
+        ctaLabel: 'View Hybrid Cloud architecture',
+        ctaTarget: 'arq-cloud'
+      },
+      'nosotros': {
+        breadcrumb: 'About',
+        tag: 'Engineering Firm',
+        title: 'About Tenant 0',
+        summary: 'Senior data, cloud and platform engineering teams working alongside corporate technical departments.',
+        points: [
+          'Elimination of silos between software development, data and infrastructure.',
+          'Living documentation, operational runbooks and technical handover to the internal team.',
+          'Based in Madrid with distributed operations for European and global environments.'
+        ],
+        ctaLabel: 'Contact the team',
+        ctaTarget: 'solicitar-demo'
+      },
+      'recursos': {
+        breadcrumb: 'Technical Resources',
+        tag: 'Documentation & Guides',
+        title: 'Resources, Architecture Guides & Standards',
+        summary: 'Technical notes, integration patterns and selection criteria for critical environments.',
+        points: [
+          'Guides for gradual migration from legacy systems toward APIs and events.',
+          'Partitioning, lineage and data-quality patterns for analytics and AI.',
+          'Checklists for operational continuity and identity federation.'
+        ],
+        ctaLabel: 'Open Client Portal',
+        ctaTarget: 'portal-clientes'
+      },
+      'caso-nortegrid': {
+        breadcrumb: 'Clients / NorteGrid',
+        tag: 'Client · Power Grid',
+        title: 'NorteGrid — Real-Time Grid Telemetry',
+        summary: 'Integration of regional control centers with private clusters for continuous monitoring and automatic failover.',
+        points: [
+          'A 42% reduction in telemetry latency between regional sites.',
+          'Hybrid topology with network isolation and failover on link failures.',
+          'Full traceability of operational events and alerts.'
+        ],
+        ctaLabel: 'View full datasheet',
+        ctaTarget: 'ficha-nortegrid'
+      },
+      'caso-valora': {
+        breadcrumb: 'Clients / ValoraLogística',
+        tag: 'Client · Logistics',
+        title: 'ValoraLogística — Route & Stock Forecasting',
+        summary: 'Streaming processing of fleet and warehouse events to optimize inventory and delivery routes.',
+        points: [
+          'Sustained capacity of 3.4 million events per minute in production.',
+          'Automated data lineage and schema validation at every stage.',
+          'Unified operational dashboards for planning and incident response.'
+        ],
+        ctaLabel: 'View full datasheet',
+        ctaTarget: 'ficha-valora'
+      },
+      'caso-krono': {
+        breadcrumb: 'Clients / KronoCapital',
+        tag: 'Client · Financial Services',
+        title: 'KronoCapital — Modern Gateway over a Legacy Core',
+        summary: 'Secure exposure of legacy transactional capabilities without stopping the existing financial core.',
+        points: [
+          'Zero minutes of planned downtime during the rollout of new channels.',
+          'Idempotent adapters and queues with retry control and reconciliation.',
+          'Transport security and audit logging on every operation.'
+        ],
+        ctaLabel: 'View full datasheet',
+        ctaTarget: 'ficha-krono'
+      },
+      'caso-medisync': {
+        breadcrumb: 'Clients / Medisync Salud',
+        tag: 'Client · Digital Health',
+        title: 'Medisync Salud — Interoperability & Clinical Integration',
+        summary: 'Standardized data flows between care centers and analytical repositories under strict access controls.',
+        points: [
+          'Format normalization and validation before ingesting information.',
+          'Granular permission control and query auditing.',
+          'High availability during critical care hours.'
+        ],
+        ctaLabel: 'Request a detailed case',
+        ctaTarget: 'solicitar-demo'
+      },
+      'caso-aether': {
+        breadcrumb: 'Clients / AetherIndustrial',
+        tag: 'Client · Industrial Manufacturing',
+        title: 'AetherIndustrial — Plant Data & Maintenance',
+        summary: 'Connecting production lines with corporate analytics platforms to detect operational anomalies.',
+        points: [
+          'Resilient ingestion from plant networks into hybrid cloud environments.',
+          'Correlation of machine signals with maintenance orders.',
+          'Progressive per-plant scalability without rewriting base connectors.'
+        ],
+        ctaLabel: 'Request a detailed case',
+        ctaTarget: 'solicitar-demo'
+      },
+      'arq-cloud': {
+        breadcrumb: 'Solutions / Hybrid Cloud Architecture',
+        tag: 'Architecture',
+        title: 'Hybrid Cloud Architecture',
+        summary: 'Multi-cloud and on-premise topologies designed to maintain predictable latency, data sovereignty and failure resilience.',
+        points: [
+          'Segmented private networks, dedicated links and explicit traffic policies.',
+          'Repeatable provisioning through infrastructure-as-code and change review.',
+          'Periodic disaster-recovery tests with defined RPO and RTO targets.'
+        ],
+        ctaLabel: 'View Hybrid Cloud cases and connectors',
+        ctaTarget: 'area-cloud'
+      },
+      'arq-datos': {
+        breadcrumb: 'Solutions / AI-Driven Data Orchestration',
+        tag: 'Architecture',
+        title: 'AI-Driven Data Orchestration',
+        summary: 'Batch and streaming ingestion pipelines, governed lakehouses and reliable data delivery for analytics and AI models.',
+        points: [
+          'Contracts and automatic schema validation to prevent corrupt data.',
+          'Catalog, lineage and masking policies for sensitive fields.',
+          'Separation between ingestion, transformation and analytical compute.'
+        ],
+        ctaLabel: 'View Data & AI cases and connectors',
+        ctaTarget: 'area-datos'
+      },
+      'arq-legacy': {
+        breadcrumb: 'Solutions / Legacy Systems Integration',
+        tag: 'Architecture',
+        title: 'Legacy Systems Integration',
+        summary: 'Integration, messaging and API layers that let critical services evolve without high-risk rewrites.',
+        points: [
+          'Anti-corruption pattern and idempotency to protect databases and legacy cores.',
+          'Message queues with controlled retries and dead-letter queues.',
+          'Gradual decoupling by business domain.'
+        ],
+        ctaLabel: 'View Legacy Systems cases and connectors',
+        ctaTarget: 'area-legacy'
+      },
+      'arq-gobernanza': {
+        breadcrumb: 'Solutions / Compliance & Governance',
+        tag: 'Architecture',
+        title: 'Compliance & Governance',
+        summary: 'Automated controls, identity management and operational traceability to streamline audits and technical governance.',
+        points: [
+          'Identity federation, least privilege and periodic credential rotation.',
+          'Detection of configuration drift against approved baselines.',
+          'Centralized evidence of access, deployments and policy changes.'
+        ],
+        ctaLabel: 'View Governance cases and connectors',
+        ctaTarget: 'area-gobernanza'
+      },
+      'area-todas': {
+        breadcrumb: 'Areas / All areas',
+        tag: 'Catalog Filter',
+        title: 'All Operational Areas',
+        summary: 'Overview of success stories and integrations across Hybrid Cloud, Data & AI, Legacy Systems and Governance.',
+        points: [
+          'Includes reference implementations and ready-to-integrate connectors.',
+          'Combines real-time flows, batch synchronization and access control.'
+        ],
+        ctaLabel: 'Request a technical demo',
+        ctaTarget: 'solicitar-demo'
+      },
+      'area-cloud': {
+        breadcrumb: 'Areas / Hybrid Cloud',
+        tag: 'Area · Hybrid Cloud',
+        title: 'Hybrid Cloud Solutions',
+        summary: 'Cases and architectures focused on secure connectivity, high availability and multi-environment operation.',
+        points: [
+          'Featured case: NorteGrid — Real-Time Grid Telemetry (-42% latency).',
+          'Focus on automatic failover, observability and environment automation.'
+        ],
+        ctaLabel: 'View NorteGrid datasheet',
+        ctaTarget: 'ficha-nortegrid'
+      },
+      'area-datos': {
+        breadcrumb: 'Areas / Data & AI',
+        tag: 'Area · Data & AI',
+        title: 'Data & AI Solutions',
+        summary: 'Data pipelines, lakehouses and analytical connectors ready for models and dashboards.',
+        points: [
+          'Featured case: ValoraLogística — Route & Stock Forecasting (3.4M events/min).',
+          'Featured integration: Sync Hub for Snowflake & Data Lakehouses.'
+        ],
+        ctaLabel: 'View Sync Hub for Snowflake',
+        ctaTarget: 'ficha-snowflake'
+      },
+      'area-legacy': {
+        breadcrumb: 'Areas / Legacy Systems',
+        tag: 'Area · Legacy Systems',
+        title: 'Legacy Systems Solutions',
+        summary: 'Connectors and gateways to modernize access to ERPs and legacy cores without interrupting operations.',
+        points: [
+          'Featured case: KronoCapital — Modern Gateway over a Legacy Core.',
+          'Featured integration: SAP S/4HANA Connector & RFC Bridge.'
+        ],
+        ctaLabel: 'View SAP S/4HANA Connector',
+        ctaTarget: 'ficha-sap'
+      },
+      'area-gobernanza': {
+        breadcrumb: 'Areas / Governance',
+        tag: 'Area · Governance',
+        title: 'Governance Solutions',
+        summary: 'Federated identities, access control and traceability for auditable corporate environments.',
+        points: [
+          'Featured integration: Identity Federation (Okta / Microsoft Entra).',
+          'Focus on RBAC, centralized auditing and regulatory compliance.'
+        ],
+        ctaLabel: 'View Identity Federation',
+        ctaTarget: 'ficha-identidades'
+      },
+      'filtros-reset': {
+        breadcrumb: 'Catalog / Filters Reset',
+        tag: 'Search & Filters',
+        title: 'Filters Reset',
+        summary: 'Search and category criteria have been cleared to show the full catalog of cases and integrations.',
+        points: [
+          'You can filter by area again or search by technology such as SAP, Snowflake, Kafka or SSO.',
+          'Each card includes access to its detailed datasheet.'
+        ],
+        ctaLabel: 'View the full catalog',
+        ctaTarget: 'catalogo-completo'
+      },
+      'ficha-nortegrid': {
+        breadcrumb: 'Datasheet / NorteGrid',
+        tag: 'Datasheet · Success Story',
+        title: 'NorteGrid — Real-Time Grid Telemetry',
+        summary: 'A 42% reduction in interregional latency with an active-active hybrid mesh and verified failover.',
+        points: [
+          'Stack: Kubernetes · Terraform · Hybrid mesh with automatic failover.',
+          'Reported metric: -42% latency on critical telemetry routes.'
+        ],
+        ctaLabel: 'Request a similar architecture',
+        ctaTarget: 'solicitar-demo'
+      },
+      'ficha-valora': {
+        breadcrumb: 'Datasheet / ValoraLogística',
+        tag: 'Datasheet · Success Story',
+        title: 'ValoraLogística — Route & Stock Forecasting',
+        summary: 'Sustained ingestion of 3.4 million events per minute with automatic schema validation and data lineage.',
+        points: [
+          'Stack: Kafka · Lakehouse · dbt.',
+          'Reported metric: 3.4M events/min with end-to-end traceability.'
+        ],
+        ctaLabel: 'Request a similar architecture',
+        ctaTarget: 'solicitar-demo'
+      },
+      'ficha-krono': {
+        breadcrumb: 'Datasheet / KronoCapital',
+        tag: 'Datasheet · Success Story',
+        title: 'KronoCapital — Modern Gateway over a Legacy Core',
+        summary: 'Gradual migration of channels toward modern APIs while keeping exact reconciliation with the transactional core.',
+        points: [
+          'Stack: API Gateway · gRPC · MQ.',
+          'Result: 0 minutes of planned downtime during the channel transition.'
+        ],
+        ctaLabel: 'Request a similar architecture',
+        ctaTarget: 'solicitar-demo'
+      },
+      'ficha-sap': {
+        breadcrumb: 'Datasheet / SAP S/4HANA Connector',
+        tag: 'Integration Datasheet · ERP & Legacy',
+        title: 'SAP S/4HANA Connector & RFC Bridge',
+        summary: 'Supports queues with a dead-letter queue, correlation-based traceability and declarative entity mapping.',
+        points: [
+          'Protocols: OData · IDoc · TLS 1.3.',
+          'Operating mode: bidirectional with retry control and auditing.'
+        ],
+        ctaLabel: 'Request a connector demo',
+        ctaTarget: 'solicitar-demo'
+      },
+      'ficha-snowflake': {
+        breadcrumb: 'Datasheet / Sync Hub Snowflake & Lakehouses',
+        tag: 'Integration Datasheet · Data & AI',
+        title: 'Sync Hub for Snowflake & Data Lakehouses',
+        summary: 'Schema version control, retention policies and incremental publishing of governed datasets.',
+        points: [
+          'Formats: Apache Iceberg · Parquet.',
+          'Includes masking rules and pre-publication validation.'
+        ],
+        ctaLabel: 'Request a connector demo',
+        ctaTarget: 'solicitar-demo'
+      },
+      'ficha-identidades': {
+        breadcrumb: 'Datasheet / Identity Federation',
+        tag: 'Integration Datasheet · Governance',
+        title: 'Identity Federation (Okta / Microsoft Entra)',
+        summary: 'Group synchronization and immediate access revocation via SCIM 2.0 with centralized logging.',
+        points: [
+          'Standards: SAML 2.0 · OIDC · SCIM.',
+          'Centralizes authentication logs and role provisioning.'
+        ],
+        ctaLabel: 'Request a connector demo',
+        ctaTarget: 'solicitar-demo'
+      }
+    };
+
+    function navigateToSubpage(slug) {
+      const data = SUBPAGES[slug] || SUBPAGES['catalogo-completo'];
+      const homeView = document.getElementById('home-view');
+      const shell = document.getElementById('subpage-shell');
+      const breadcrumb = document.getElementById('subpage-breadcrumb');
+      const content = document.getElementById('subpage-content');
+
+      breadcrumb.textContent = data.breadcrumb;
+
+      const listItemsHtml = data.points
+        .map(function (pt) {
+          return '<li class="flex items-start gap-3 text-sm sm:text-base text-slatecorp-700"><span class="mt-1.5 w-2 h-2 rounded-full bg-purplecorp-700 shrink-0"></span><span>' + pt + '</span></li>';
+        })
+        .join('');
+
+      content.innerHTML =
+        '<div class="bg-white rounded-2xl p-7 sm:p-10 border border-slatecorp-200 shadow-card">' +
+          '<span class="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-purplecorp-50 text-purplecorp-900 border border-purplecorp-100">' + data.tag + '</span>' +
+          '<h1 class="mt-4 font-display text-3xl sm:text-4xl font-extrabold text-slatecorp-900 tracking-tight">' + data.title + '</h1>' +
+          '<p class="mt-4 text-base sm:text-lg text-slatecorp-700 leading-relaxed max-w-3xl">' + data.summary + '</p>' +
+          '<ul class="mt-7 space-y-3 border-t border-slatecorp-100 pt-6">' + listItemsHtml + '</ul>' +
+          '<div class="mt-8 pt-6 border-t border-slatecorp-100 flex flex-wrap items-center gap-4">' +
+            '<button type="button" onclick="navigateToSubpage(\'' + data.ctaTarget + '\')" class="px-5 py-3 text-sm font-semibold text-white bg-purplecorp-900 hover:bg-purplecorp-800 rounded-lg transition-colors cursor-pointer">' + data.ctaLabel + '</button>' +
+            '<button type="button" onclick="navigateToHome()" class="px-5 py-3 text-sm font-semibold text-slatecorp-900 bg-slatecorp-50 hover:bg-slatecorp-100 border border-slatecorp-200 rounded-lg transition-colors cursor-pointer">Go to homepage</button>' +
+          '</div>' +
+        '</div>';
+
+      homeView.classList.add('hidden');
+      shell.classList.remove('hidden');
+      window.location.hash = 'subpage=' + encodeURIComponent(slug);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function navigateToHome() {
+      document.getElementById('subpage-shell').classList.add('hidden');
+      document.getElementById('home-view').classList.remove('hidden');
+      if (window.location.hash.startsWith('#subpage=')) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function navigateToSection(sectionId) {
+      document.getElementById('subpage-shell').classList.add('hidden');
+      document.getElementById('home-view').classList.remove('hidden');
+      const target = document.getElementById(sectionId);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    function toggleMobileMenu() {
+      const menu = document.getElementById('mobile-menu');
+      const btn = document.getElementById('mobile-menu-btn');
+      const isOpen = !menu.classList.contains('hidden');
+      menu.classList.toggle('hidden');
+      btn.setAttribute('aria-expanded', String(!isOpen));
+    }
+
+    function applyCatalogFilters() {
+      const searchVal = (document.getElementById('catalog-search').value || '').trim().toLowerCase();
+      const typeVal = document.getElementById('catalog-type').value;
+      const items = document.querySelectorAll('.catalog-item');
+      let visibleCount = 0;
+
+      items.forEach(function (item) {
+        const matchesType = typeVal === 'all' || item.dataset.type === typeVal;
+        const haystack = (item.dataset.search + ' ' + item.textContent).toLowerCase();
+        const matchesSearch = !searchVal || haystack.includes(searchVal);
+
+        if (matchesType && matchesSearch) {
+          item.classList.remove('hidden');
+          visibleCount += 1;
+        } else {
+          item.classList.add('hidden');
+        }
+      });
+
+      document.getElementById('catalog-counter').textContent = 'Showing' + visibleCount + ' results';
+      document.getElementById('catalog-empty').classList.toggle('hidden', visibleCount > 0);
+    }
+
+    function handleContactSubmit(event) {
+      event.preventDefault();
+      const form = event.target;
+      const feedback = document.getElementById('form-feedback');
+      const name = form.fullName.value.trim();
+      const email = form.workEmail.value.trim();
+      const company = form.companyName.value.trim();
+      const infra = form.infraSize.value.trim();
+      const msg = form.message.value.trim();
+
+      if (!name || !email || !company || !infra || !msg) {
+        feedback.className = 'rounded-lg p-3.5 text-sm font-medium bg-red-50 text-red-800 border border-red-200';
+        feedback.textContent = 'Please complete all required fields before submitting.';
+        feedback.classList.remove('hidden');
+        return;
+      }
+
+      feedback.className = 'rounded-lg p-4 text-sm font-medium bg-purplecorp-50 text-purplecorp-950 border border-purplecorp-200';
+      feedback.innerHTML =
+        '<p class="font-bold">Request submitted successfully</p>' +
+        '<p class="mt-1 text-xs sm:text-sm text-slatecorp-700">Thank you,' + name + ' (' + company + '). Your reference has been prepared for' + email + ' with infrastructure size "' + infra + '".</p>';
+      feedback.classList.remove('hidden');
+    }
+
+    window.addEventListener('DOMContentLoaded', function () {
+      if (window.location.hash.startsWith('#subpage=')) {
+        const slug = decodeURIComponent(window.location.hash.replace('#subpage=', ''));
+        if (SUBPAGES[slug]) {
+          navigateToSubpage(slug);
+        }
+      }
+    });
+  </script>
+</body>
+</html>

@@ -96,19 +96,21 @@ end
 BENTO     = "bento/ubuntu-24.04"
 BENTO_MIN = "202510.26.0"
 BENTO_END = Time.utc(2026, 12, 31)
-def ptl_bento_downloaded?
+# ¿Está ya descargada una versión de la caja que valga (p. ej. ">= 2601.0.0, != 2607.0.0")?
+def ptl_box_downloaded?(box, versions)
   provider = ENV["VAGRANT_DEFAULT_PROVIDER"] || "virtualbox"
   boxes = File.join(ENV["VAGRANT_HOME"] || File.join(Dir.home, ".vagrant.d"), "boxes")
+  wanted = Gem::Requirement.new(*versions.to_s.split(",").map(&:strip))
   # boxes/bento-VAGRANTSLASH-ubuntu-24.04/<versión>[/<arquitectura>]/<proveedor>/metadata.json
-  Dir.glob("bento-VAGRANTSLASH-ubuntu-24.04/*/{,*/}#{provider}/metadata.json", base: boxes).any? do |f|
+  Dir.glob("#{box.sub('/', '-VAGRANTSLASH-')}/*/{,*/}#{provider}/metadata.json", base: boxes).any? do |f|
     version = f.split("/")[1]
-    Gem::Version.correct?(version) && Gem::Version.new(version) >= Gem::Version.new(BENTO_MIN)
+    Gem::Version.correct?(version) && wanted.satisfied_by?(Gem::Version.new(version))
   end
 end
 BOX_LINUX = case ENV["PTL_LINUX_BOX"].to_s
             when "bento" then BENTO
             when "gusztavvargadr" then "gusztavvargadr/ubuntu-server"
-            else Time.now < BENTO_END || ptl_bento_downloaded? ? BENTO : "gusztavvargadr/ubuntu-server"
+            else Time.now < BENTO_END || ptl_box_downloaded?(BENTO, ">= #{BENTO_MIN}") ? BENTO : "gusztavvargadr/ubuntu-server"
             end
 BOX_WINSRV = "gusztavvargadr/windows-server"
 BOX_WIN10  = "gusztavvargadr/windows-10"
@@ -272,6 +274,23 @@ INV_PATH = File.join(__dir__, "ansible", "deploy", "inventory", "vagrant.yml")
 inv_text = "# GENERADO por el Vagrantfile (perfil #{PROFILE}). No editar.\n" + inventory.to_yaml
 File.write(INV_PATH, inv_text) unless File.exist?(INV_PATH) && File.read(INV_PATH) == inv_text
 
+# --- Las cajas, todas antes de la primera VM ----------------------------------
+# Vagrant descarga la caja de cada VM justo antes de crearla: las de Windows (unos 10 GB
+# cada una, más descomprimirlas) llegarían con VMs ya encendidas. En un disco lento eso
+# las deja medio minuto sin disco, y no lo aguantan (visto en VMware: una escritura de
+# 42 s rompió el disco de WEB01 y reinició DC01 a media instalación). Por eso, al levantar
+# el lab entero, la primera VM trae antes las cajas que falten de todas. Con nombres
+# (`vagrant up web01`) no: ahí solo se trae lo pedido.
+box_wanted  = ->(box) { ENV["PTL_BOX_LATEST"] == "1" ? nil : BOX_VERSIONS[box] }
+boxes_first = (ARGV & names).empty? &&
+              machines.any? { |m| !ptl_box_downloaded?(m[:box], box_wanted.(m[:box])) }
+ptl_boxes_first = lambda do |env, first|
+  missing = names.map { |n| env.machine(n.to_sym, first.provider_name) }
+                 .reject(&:box).uniq { |m| m.config.vm.box }
+  fetch = Vagrant::Action::Builder.new.tap { |b| b.use Vagrant::Action::Builtin::HandleBox }
+  missing.each { |m| m.action_raw(:ptl_box, fetch) }
+end
+
 # La Kali la pone EL JUGADOR y la conecta a la red interna (en VMware, LAN segment)
 # "<prefijo>_edge" (ptl_edge por defecto, 10.50.0.0/24; `lab kali` lo hace solo). Solo alcanza WEB01 por el port-forward
 # del :80 que publica GW01, y el scoreboard en 10.50.0.1:8090.
@@ -287,6 +306,12 @@ Vagrant.configure("2") do |config|
       node.vm.box = m[:box]
       node.vm.box_url = BOX_URL[m[:box]] if BOX_URL[m[:box]]   # todas menos bento
       node.vm.box_version = BOX_VERSIONS[m[:box]] unless ENV["PTL_BOX_LATEST"] == "1"
+      if boxes_first && m.equal?(machines.first)
+        node.trigger.before :up do |t|
+          t.name = "Tenant 0 fetches every VM image before the first VM starts"
+          t.ruby { |env, machine| ptl_boxes_first.(env, machine) }
+        end
+      end
       node.vm.boot_timeout = BOOT_TIMEOUT
       # El hostname de Windows lo pone Ansible (DC01 antes de la promo; WS01 al unirse).
       node.vm.hostname = m[:name] unless windows.(m)

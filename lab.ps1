@@ -319,7 +319,7 @@ function Get-WatchdogResets {
 # What a temporary failure looks like in a log: a VM that did not answer, a timeout, a
 # network blip. A task that really failed ("FAILED!") is not on this list: repeating it
 # would only cost time.
-$TransientRe = 'UNREACHABLE|[Tt]imed out|WinRMOperationTimeoutError|Connection (reset|aborted|refused)|BrokenPipe|Max retries exceeded|No route to host|Temporary failure in name resolution|Could not resolve host|error occurred while downloading|Service Unavailable|PyPI did not deliver'
+$TransientRe = 'UNREACHABLE|[Tt]imed out|WinRMOperationTimeoutError|Connection (reset|aborted|refused)|SSH connection was reset|BrokenPipe|Max retries exceeded|No route to host|Temporary failure in name resolution|Could not resolve host|error occurred while downloading|Service Unavailable|PyPI did not deliver'
 # The case counts: every Ansible summary has "unreachable=0", which is not "UNREACHABLE!".
 function Test-TransientLog($log) { [bool](Select-String -CaseSensitive -Path $log -Pattern $TransientRe -Quiet) }
 
@@ -385,8 +385,8 @@ function Show-Info {
 function Invoke-Up {
     if (-not (Invoke-Check)) { Bad "Fix the problems above (see the -> lines), then run the same command again."; return $false }
     Banner "Bringing up Tenant 0 ($env:PROFILE, on $(Get-ProviderName $Provider))"
-    Info "First time: it downloads ~25 GB and configures every VM. Expect 1-3 hours."
-    Info "You can leave it running. Everything is also saved in logs\."
+    Info "First time: it downloads ~25 GB (the VM images first, before any VM starts) and configures every VM. Expect 1-3 hours."
+    Info "You can leave it running, with this window open. Everything is also saved in logs\."
     Info "(The warnings about IPs ending in .1 are expected: GW01 is the lab's router.)"
     if (-not (Test-Configured) -and (Get-ProviderInUse)) {
         Info "An earlier run did not finish: this one carries on, and configures again the VMs that exist."

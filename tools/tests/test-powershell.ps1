@@ -182,6 +182,7 @@ Set-Content -Encoding ASCII (Join-Path $T 'ssh.log') @('==> web01: Running provi
 Set-Content -Encoding ASCII (Join-Path $T 'odd.log') @('something this tool has never seen', 'last line of the run')
 Set-Content -Encoding ASCII (Join-Path $T 'task.log') @('fatal: [dc01]: FAILED! => {"msg": "boom"}', 'dc01 : ok=3 changed=0 unreachable=0 failed=1')
 Set-Content -Encoding ASCII (Join-Path $T 'blip.log') @('fatal: [dc01]: UNREACHABLE! => {"msg": "No route to host"}', 'dc01 : ok=3 changed=0 unreachable=1 failed=0')
+Set-Content -Encoding ASCII (Join-Path $T 'reset.log') @('==> web01: Running provisioner: lab-ip (shell)...', 'SSH connection was reset! This usually happens when the machine is', 'taking too long to reboot.')
 Set-Content -Encoding ASCII (Join-Path $T 'probe.ps1') @'
 $env:PTL_LAB_PS_LIB = '1'; $env:PROFILE = 'lite'
 . (Join-Path $PSScriptRoot 'lab.ps1') help
@@ -193,8 +194,10 @@ $env:PROFILE = 'ampliado'
 "up-other=$(Get-UpCommand)"
 "task-temporary=$(Test-TransientLog (Join-Path $PSScriptRoot 'task.log'))"
 "blip-temporary=$(Test-TransientLog (Join-Path $PSScriptRoot 'blip.log'))"
+"reset-temporary=$(Test-TransientLog (Join-Path $PSScriptRoot 'reset.log'))"
 Write-Host '#task'; Invoke-Diagnose (Join-Path $PSScriptRoot 'task.log') -Failed
 Write-Host '#ssh';  Invoke-Diagnose (Join-Path $PSScriptRoot 'ssh.log') -Failed
+Write-Host '#reset'; Invoke-Diagnose (Join-Path $PSScriptRoot 'reset.log') -Failed
 Write-Host '#odd';  Invoke-Diagnose (Join-Path $PSScriptRoot 'odd.log') -Failed
 Write-Host '#hand'; Invoke-Diagnose (Join-Path $PSScriptRoot 'odd.log')
 '@
@@ -210,6 +213,8 @@ Assert-True ((@($task -match 'stopped on an error').Count -eq 1) -and (@($task -
 $ssh = @(Get-Part 'ssh')
 Assert-True (@($ssh -match 'could not find the address of a VM').Count -eq 1) 'a VM whose address Vagrant cannot find is explained'
 Assert-True ((@($ssh -match ': \.\\lab\.ps1 status').Count -eq 1) -and (@($ssh -match 'and the lab works around it').Count -eq 1)) 'commands in the advice are spelled for this wrapper, and the word lab is left alone'
+$reset = @(Get-Part 'reset')
+Assert-True (($out -contains 'reset-temporary=True') -and (@($reset -match 'stopped answering over SSH').Count -eq 1) -and (@($reset -match 'vagrant destroy -f <vm>, then \.\\lab\.ps1 up').Count -eq 1)) 'a VM that dropped its SSH session gets another try, and is explained with what to do if it is damaged'
 $odd = @(Get-Part 'odd')
 Assert-True ((@($odd -match 'last line of the run').Count -eq 1) -and (@($odd -match 'No errors found').Count -eq 0)) "a failure it does not know shows the end of the run, not 'no errors'"
 Assert-True (@((Get-Part 'hand') -match 'No errors found').Count -eq 1) 'asked by hand about a clean log, it still says there are none'

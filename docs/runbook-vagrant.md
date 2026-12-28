@@ -81,6 +81,12 @@ Vagrantfile, then reads the newest valid lease of that card from VMware's lease 
 Tests: `ruby tools/tests/test-vmware-lease.rb`, and the **vmware-windows** workflow, which
 asks the real utility on Windows.
 
+Vagrant fetches a VM's image right before it creates that VM. Downloading and unpacking
+10 GB keeps a slow disk busy enough to break the VMs that are already running, so when
+the whole lab is brought up (`vagrant up` with no VM named) a trigger on the first VM
+fetches the images of all of them first. `vagrant up web01` fetches only what it needs.
+Test: `bash tools/tests/test-boxes-first.sh` (real Vagrant, no VM is created).
+
 ---
 
 ## 2. One-command bring-up

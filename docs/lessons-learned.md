@@ -116,6 +116,17 @@ on slow hosts (VirtualBox nested under Hyper-V):
   lab that was never configured. `lab up` now runs `vagrant up --provision` until a
   configuration has finished once (it then writes `.vagrant/ptl/configured`), and a
   plain `vagrant up` from then on. Destroying a VM clears that mark.
+- **A slow disk broke VMs that were running while the next image arrived.** Vagrant
+  fetches each VM's image right before it creates that VM, so the Windows images (about
+  10 GB each, then unpacked) were written while the first VMs were already on. On a PC
+  with a budget SSD that kept the disk busy enough for a guest's write to take 42
+  seconds: WEB01 reset its disk controller and never accepted SSH again
+  (`SSH connection was reset`), and DC01 restarted itself half way through its setup.
+  With the VMs off, the same image was checked and unpacked in three and a half
+  minutes. When the whole lab is brought up, the first VM now fetches the images of
+  all of them before it is created (a trigger in the Vagrantfile;
+  `tools/tests/test-boxes-first.sh` proves the order with real Vagrant), a dropped SSH
+  session is tried again, and `diagnose` says how to replace a VM that stays broken.
 - **Ansible Galaxy went offline for days, and no lab could be built.** GW01 used to
   download its three collections from Galaxy: the last download of a build that
   takes hours, and always the newest version. In December 2026 the Galaxy team

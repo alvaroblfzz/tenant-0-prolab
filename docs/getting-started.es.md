@@ -97,11 +97,13 @@ Eso es todo. Se abre una ventana que:
 1. instala VirtualBox y Vagrant si no los tienes (Windows te pedirá permisos de
    administrador: pulsa **Sí**);
 2. comprueba que tu PC sirve y, si falta algo, te dice qué hacer;
-3. descarga y monta el lab (1–3 horas la primera vez, sin tocar nada);
+3. descarga y monta el lab (1–3 horas la primera vez, sin tocar nada): primero las
+   tres imágenes de las VMs, y solo después las VMs, una detrás de otra;
 4. comprueba que todo funciona y te explica cómo jugar.
 
-Si se para por algo (por ejemplo, falta disco), arréglalo y vuelve a hacer doble
-clic: sigue donde se quedó.
+No cierres esa ventana hasta que termine: cerrarla corta el montaje. Si se para por
+algo (por ejemplo, falta disco), arréglalo y vuelve a hacer doble clic: sigue donde
+se quedó.
 
 > Si Windows muestra *"Windows protegió su PC"* al abrir `INSTALL.cmd` (pasa con
 > ficheros descargados de Internet), pulsa **Más información → Ejecutar de todas
@@ -428,6 +430,7 @@ Fallos conocidos y qué hacer:
 |---|---|---|
 | `E_ACCESSDENIED` al crear una VM | VM rota `<inaccessible>` en VirtualBox | `check` te dice cuál; `setup` ofrece quitarla de la lista (sin borrar ficheros) |
 | `... is not yet ready for SSH`, en VMware | Durante media hora después de que una VM cambie de nombre, la utilidad de Vagrant para VMware no sabe su dirección. El lab la lee entonces por su cuenta, así que esto no debería parar una instalación | Comprueba que tu copia del lab es la última. Si lo es, espera 30 minutos, repite `up` y abre un issue con el log |
+| `SSH connection was reset` | Una VM que estaba encendida ha dejado de contestar. Si solo estaba ocupada, el montaje lo reintenta solo. Si se le ha roto el disco (el disco del ordenador la tuvo medio minuto sin respuesta, por ejemplo mientras se descargaba o copiaba algo grande), no vuelve a contestar | Lanza `up` otra vez. Si se para en la misma VM: `vagrant destroy -f <vm>`, luego `up`, y mientras tanto nada de descargas ni copias grandes en ese disco |
 | `Timed out while waiting for the machine to boot` | Ordenador muy lento (el margen por defecto ya es 1800 s con Hyper-V, 1200 s sin él) | Sube el margen: `PTL_BOOT_TIMEOUT=2700` y repite `up` |
 | `UNREACHABLE … No route to host` en una VM Windows, o una VM Windows cuya pantalla no cambia | Con Hyper-V activo una VM Windows puede colgarse por dentro (VirtualBox sigue diciendo *running*) | El watchdog la reinicia solo durante `up`/`provision` (mira `logs\watchdog-*.log`, línea `RESET`); si lo desactivaste, ejecuta `lab watch` en una segunda ventana y luego `lab provision`. Último recurso: VirtualBox > Máquina > Reiniciar |
 | `VT-x is not available` / `AMD-V is disabled` | Virtualización apagada, u otro hipervisor (KVM, VMware) en uso | Actívala en la BIOS / cierra el otro hipervisor |
@@ -483,6 +486,7 @@ python3 -m venv .venv && . .venv/bin/activate && pip install pyyaml jinja2 -r an
 python3 tools/validate-deploy.py .                 # YAML + plantillas + matriz de flags
 python3 tools/tests/test-collections.py            # cada módulo y opción existe en el Ansible fijado
 ruby tools/tests/test-vmware-lease.rb              # VMware: una VM se sigue encontrando tras cambiar de nombre
+bash tools/tests/test-boxes-first.sh               # las imágenes de todas las VMs se bajan antes de crear la primera (necesita Vagrant; no crea VMs)
 for p in ansible/deploy/site.yml ansible/deploy/deploy.yml \
          ansible/vulns/vulns.yml packer/provision-web01.yml; do
   ansible-playbook --syntax-check "$p" || echo "FAIL $p"

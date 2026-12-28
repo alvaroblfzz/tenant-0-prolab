@@ -228,7 +228,7 @@ run_logged() {  # run_logged <name> <command...>
 # What a temporary failure looks like in a log: a VM that did not answer, a timeout, a
 # network blip. A task that really failed ("FAILED!") is not on this list: repeating it
 # would only cost time.
-TRANSIENT_RE='UNREACHABLE|[Tt]imed out|WinRMOperationTimeoutError|Connection (reset|aborted|refused)|BrokenPipe|Max retries exceeded|No route to host|Temporary failure in name resolution|Could not resolve host|error occurred while downloading|Service Unavailable|PyPI did not deliver'
+TRANSIENT_RE='UNREACHABLE|[Tt]imed out|WinRMOperationTimeoutError|Connection (reset|aborted|refused)|SSH connection was reset|BrokenPipe|Max retries exceeded|No route to host|Temporary failure in name resolution|Could not resolve host|error occurred while downloading|Service Unavailable|PyPI did not deliver'
 
 # run_retry <name> <command...>: run_logged, and when the run stopped on something
 # temporary repeat the same command, at most twice. Finished steps are skipped, so each
@@ -376,8 +376,8 @@ case "${1:-}" in
   up)
     cmd_check || die "Fix the problems above, then run ./lab.sh up again."
     banner "Bringing up Tenant 0 ($PROFILE, on $(provider_name "$PROVIDER"))"
-    info "First time: it downloads ~25 GB and configures every VM. Expect 1-3 hours."
-    info "You can leave it running. Everything is also saved in logs/."
+    info "First time: it downloads ~25 GB (the VM images first, before any VM starts) and configures every VM. Expect 1-3 hours."
+    info "You can leave it running, with this window open. Everything is also saved in logs/."
     info "(The warnings about IPs ending in .1 are expected: GW01 is the lab's router.)"
     if ! configured && [[ -n "$(provider_in_use)" ]]; then
       info "An earlier run did not finish: this one carries on, and configures again the VMs that exist."

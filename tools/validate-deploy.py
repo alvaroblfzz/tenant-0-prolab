@@ -347,6 +347,26 @@ try:
 except Exception as e:  # noqa: BLE001
     check("VMware address lookup and resumable up", False, str(e))
 
+# A VM breaks when its disk gives no answer for half a minute, and that is what downloading
+# and unpacking a 10 GB image does to a slow disk. So the images of all the VMs are fetched
+# before the first one is created (tools/tests/test-boxes-first.sh proves the order with
+# real Vagrant), and a VM that drops its SSH session is tried again and explained.
+try:
+    vf = open(os.path.join(ROOT, "Vagrantfile")).read()
+    check("the first VM fetches the images of all of them before it is created",
+          bool(re.search(r"if boxes_first && m\.equal\?\(machines\.first\)\n\s+node\.trigger\.before :up do", vf))
+          and "Vagrant::Action::Builtin::HandleBox" in vf)
+    check("... but only when the whole lab is brought up, not a VM asked for by name",
+          "boxes_first = (ARGV & names).empty? &&" in vf)
+    for wrapper in ("lab.sh", "lab.ps1"):
+        text = open(os.path.join(ROOT, wrapper), newline="").read()
+        check(f"{wrapper}: a VM that dropped its SSH session gets another try",
+              "Connection (reset|aborted|refused)|SSH connection was reset|" in text)
+    rows = [l.split("\t") for l in open(os.path.join(ROOT, "tools/diagnose.tsv")).read().splitlines() if l and not l.startswith("#")]
+    check("... and diagnose explains it", any(r[0] == "SSH connection was reset" and len(r) == 3 for r in rows))
+except Exception as e:  # noqa: BLE001
+    check("images first and SSH resets", False, str(e))
+
 # compose override + lab-routes unit
 try:
     d = yaml.safe_load(render("ansible/deploy/roles/gw01_scoreboard/templates/compose.override.yml.j2", dict(scoreboard_port=8090)))

@@ -249,7 +249,7 @@ function Invoke-Diagnose($log, [switch]$Failed) {
     for ($i = 0; $i -lt $rows.Count; $i++) {
         $r = $rows[$i]
         if ($i -eq $rows.Count - 1 -and $found -gt 0) { break }   # last row = generic fallback
-        if ($text -match $r[0]) {
+        if ($text -cmatch $r[0]) {    # -cmatch: the case counts, as in lab.sh (grep -E)
             $found++; Bad $r[1]
             # ("lab up" in the list becomes ".\lab.ps1 up" here; the word "lab" elsewhere stays)
             $r[2] -split '\|' | ForEach-Object { Hint ($_ -replace '(?<![\w./\\-])lab (?=(setup|install|check|up|provision|verify|info|kali|snapshot|reset|stop|start|status|diagnose|destroy)\b)', '.\lab.ps1 ') }
@@ -320,6 +320,8 @@ function Get-WatchdogResets {
 # network blip. A task that really failed ("FAILED!") is not on this list: repeating it
 # would only cost time.
 $TransientRe = 'UNREACHABLE|[Tt]imed out|WinRMOperationTimeoutError|Connection (reset|aborted|refused)|BrokenPipe|Max retries exceeded|No route to host|Temporary failure in name resolution|Could not resolve host|error occurred while downloading|Service Unavailable|PyPI did not deliver'
+# The case counts: every Ansible summary has "unreachable=0", which is not "UNREACHABLE!".
+function Test-TransientLog($log) { [bool](Select-String -CaseSensitive -Path $log -Pattern $TransientRe -Quiet) }
 
 # Run a logged command with the watchdog on, and repeat it (at most twice) when it stopped
 # on something temporary: the watchdog had to restart a frozen VM, or the log shows an
@@ -333,7 +335,7 @@ function Invoke-WithWatchdog($name, $cmdline) {
         $retries = 0
         while (-not $ok -and $retries -lt 2) {
             $resets = Get-WatchdogResets
-            $transient = Select-String -Path $script:Log -Pattern $TransientRe -Quiet
+            $transient = Test-TransientLog $script:Log
             if (-not ($resets -gt $handled -or $transient)) { break }
             $handled = $resets
             $retries++

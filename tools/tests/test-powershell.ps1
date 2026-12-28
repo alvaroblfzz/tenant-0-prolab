@@ -180,6 +180,8 @@ Copy-Item (Join-Path $Root 'tools/ptl-vmware.ps1'), (Join-Path $Root 'tools/diag
 Set-Content -Encoding ASCII (Join-Path $T 'ssh.log') @('==> web01: Running provisioner: lab-ip (shell)...',
     'The provider for this Vagrant-managed machine is reporting that it', 'is not yet ready for SSH. Depending on your provider this can carry')
 Set-Content -Encoding ASCII (Join-Path $T 'odd.log') @('something this tool has never seen', 'last line of the run')
+Set-Content -Encoding ASCII (Join-Path $T 'task.log') @('fatal: [dc01]: FAILED! => {"msg": "boom"}', 'dc01 : ok=3 changed=0 unreachable=0 failed=1')
+Set-Content -Encoding ASCII (Join-Path $T 'blip.log') @('fatal: [dc01]: UNREACHABLE! => {"msg": "No route to host"}', 'dc01 : ok=3 changed=0 unreachable=1 failed=0')
 Set-Content -Encoding ASCII (Join-Path $T 'probe.ps1') @'
 $env:PTL_LAB_PS_LIB = '1'; $env:PROFILE = 'lite'
 . (Join-Path $PSScriptRoot 'lab.ps1') help
@@ -189,6 +191,9 @@ Set-Configured
 "mark=$((Get-Content $ConfiguredFile -TotalCount 1).Trim())"
 $env:PROFILE = 'ampliado'
 "up-other=$(Get-UpCommand)"
+"task-temporary=$(Test-TransientLog (Join-Path $PSScriptRoot 'task.log'))"
+"blip-temporary=$(Test-TransientLog (Join-Path $PSScriptRoot 'blip.log'))"
+Write-Host '#task'; Invoke-Diagnose (Join-Path $PSScriptRoot 'task.log') -Failed
 Write-Host '#ssh';  Invoke-Diagnose (Join-Path $PSScriptRoot 'ssh.log') -Failed
 Write-Host '#odd';  Invoke-Diagnose (Join-Path $PSScriptRoot 'odd.log') -Failed
 Write-Host '#hand'; Invoke-Diagnose (Join-Path $PSScriptRoot 'odd.log')
@@ -199,6 +204,9 @@ function Get-Part($tag) { $on = $false; $out | ForEach-Object { if ($_ -match '^
 Assert-True ($out -contains 'up-new=vagrant up --provision') 'a lab that has not finished its configuration: up configures again the VMs that exist'
 Assert-True (($out -contains 'up-done=vagrant up') -and ($out -contains 'mark=lite')) 'once it has finished (written down with its profile), up only starts the lab'
 Assert-True ($out -contains 'up-other=vagrant up --provision') 'another profile still has to be configured'
+Assert-True (($out -contains 'task-temporary=False') -and ($out -contains 'blip-temporary=True')) "a task that failed is not taken for a VM that did not answer (the summary's unreachable=0)"
+$task = @(Get-Part 'task')
+Assert-True ((@($task -match 'stopped on an error').Count -eq 1) -and (@($task -match 'stopped answering').Count -eq 0)) '... nor explained as one'
 $ssh = @(Get-Part 'ssh')
 Assert-True (@($ssh -match 'could not find the address of a VM').Count -eq 1) 'a VM whose address Vagrant cannot find is explained'
 Assert-True ((@($ssh -match ': \.\\lab\.ps1 status').Count -eq 1) -and (@($ssh -match 'and the lab works around it').Count -eq 1)) 'commands in the advice are spelled for this wrapper, and the word lab is left alone'

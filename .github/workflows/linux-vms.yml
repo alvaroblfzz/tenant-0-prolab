@@ -64,6 +64,13 @@ jobs:
               curl -sS --retry 20 --retry-all-errors --retry-delay 3 -H "Host: ${n:-10.50.0.1}" -o /dev/null -w "${n:-bare IP} %{http_code} %{redirect_url}\n" http://10.10.50.10/; done' | tr -d '\r' | tee sites.txt
             grep -x "bare IP 302 http://tenant0.lab/" sites.txt
             test "$(grep -c ' 200 $' sites.txt)" = 4
+            # WEB01 answers the players' network and reaches the domain only through GW01. Without
+            # those routes the sites are up and nobody outside can open them: asked for by route,
+            # and tried from GW01 with its address on the players' network.
+            nets=$(grep -oE '[0-9]+(\.[0-9]+){3}/[0-9]+' ansible/deploy/inventory/host_vars/web01.yml | tr '\n' ' ')
+            vagrant ssh web01 -c "for n in $nets; do ip -4 route show exact \$n via 10.10.50.1 | grep -q . || { echo \"WEB01 has no route to \$n\"; ip -4 route; exit 1; }; done; echo \"WEB01 routes $nets through GW01\""
+            vagrant ssh gw01 -c 'curl -sS -m 10 --interface 10.50.0.1 -o /dev/null -w "from the players network %{http_code}\n" http://10.10.50.10/' | tr -d '\r' | tee edge.txt
+            grep -x "from the players network 302" edge.txt
           }
           check
           boot() { vagrant up "$1" --no-provision || { vagrant halt --force "$1"; vagrant up "$1" --no-provision; }; }

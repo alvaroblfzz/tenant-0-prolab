@@ -1,8 +1,9 @@
 name: deploy-validate
 
 # Static validation for the downloadable CTF's Vagrant+Ansible provisioning and
-# the Packer image skeleton. No VMs or Docker: it only parses, renders and
-# validates, so it is fast and runs on every change under ansible/ or packer/.
+# the Packer image skeleton. No VMs: it parses, renders and validates, and one job
+# runs the lab's routing on a real systemd inside a container, so it is fast and
+# runs on every change under ansible/ or packer/.
 on:
   push:
     paths:
@@ -124,6 +125,22 @@ jobs:
             echo "== syntax-check $pb =="
             ansible-playbook --syntax-check "$pb"
           done
+
+  # Blocking: the routes a Linux VM of the lab needs are still there after a restart. WEB01
+  # lost them at every start of the lab: the ones that keep it away from the other VMs on
+  # VMware's shared NAT network, and the ones that take it to the players' network and the
+  # domain through GW01 (the sites were up and no player could open them). The lab's own
+  # script and role run inside an Ubuntu 24.04 container whose init is systemd, with a NIC
+  # that systemd-networkd manages: the routes survive what removed them, come back when
+  # something else removes them, and are there after a restart. No VM is created.
+  routes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ansible (the release GW01 installs)
+        run: python3 -m pip install --quiet -r ansible/requirements.txt
+      - name: WEB01 keeps its routes after a restart (real systemd, no VMs)
+        run: bash tools/tests/test-routes-stay.sh
 
   # Blocking: the OVA/prebuilt-image path. `packer validate` shells out to
   # ansible-playbook (the ansible provisioner invokes it even at validate time),

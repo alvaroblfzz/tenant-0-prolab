@@ -79,6 +79,13 @@ jobs:
           boot gw01
           sleep 20
           check
+          # Once more what Vagrant does at each start (netplan apply: systemd-networkd configures
+          # every NIC again, and the kernel drops the routes through a NIC whose address goes
+          # away), with the timer that repairs them out of the way: networkd alone puts WEB01's
+          # lab routes back.
+          vagrant ssh web01 -c 'sudo systemctl stop ptl-lab-routes.timer && sudo netplan apply && sleep 3 && ip -4 route show proto static'
+          check
+          vagrant ssh web01 -c 'sudo systemctl start ptl-lab-routes.timer && systemctl list-timers ptl-lab-routes.timer --no-pager | head -3; sudo journalctl -b -u ptl-lab-routes.service --no-pager -o cat | tail -5'
       - name: What was on the screen
         if: failure()
         run: |

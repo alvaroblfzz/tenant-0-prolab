@@ -15,6 +15,13 @@
 # directly and skip the pivots. This drops all traffic with the other VMs of that network
 # (the host, the gateway and the DHCP server still work). The Windows VMs do the same with
 # their firewall (tools/ptl-win-ip.ps1). Safe to run again.
+#
+# That isolation is a set of blackhole routes, and two things keep it in place:
+#   - systemd-networkd deletes every route it did not add itself whenever it configures a
+#     NIC again, and it does so a few seconds after each start of the lab: WEB01 came back
+#     from `lab stop` + `lab start` reachable by the other VMs. ManageForeignRoutes=no
+#     stops that.
+#   - a timer runs the guard again every minute: whatever else removes a route, it returns.
 # =============================================================================
 set -euo pipefail
 
@@ -67,6 +74,14 @@ echo "[PTL] lab addresses up: ${PAIRS[*]#*=}"
 
 # --- 2. no VM-to-VM traffic over the shared NAT network -------------------------------
 (( ISOLATE )) || exit 0
+KEEP=/etc/systemd/networkd.conf.d/10-ptl-foreign-routes.conf
+keep=$'# Tenant 0 (tools/ptl-linux-net.sh): leave the routes of ptl-nat-guard alone.\n[Network]\nManageForeignRoutes=no'
+if [[ "$(cat "$KEEP" 2>/dev/null)" != "$keep" ]]; then
+  mkdir -p "${KEEP%/*}"
+  printf '%s\n' "$keep" > "$KEEP"
+  systemctl restart systemd-networkd      # it reads that file only when it starts
+  echo "[PTL] systemd-networkd keeps the routes it did not add ($KEEP)"
+fi
 cat > /usr/local/sbin/ptl-nat-guard <<'PY'
 #!/usr/bin/env python3
 """Drop all traffic with the other VMs of VMware's shared NAT network (vmnet8).
@@ -103,6 +118,12 @@ def run(*cmd):
     return subprocess.run(cmd, capture_output=True, text=True)
 
 
+def blackholes():
+    """The networks that have a blackhole route right now."""
+    routes = json.loads(run("ip", "-j", "-4", "route", "show", "type", "blackhole").stdout or "[]")
+    return {ipaddress.ip_network(r["dst"]) for r in routes if r.get("dst")}
+
+
 def main():
     for _ in range(60):                     # at boot, wait for the NAT address
         routes = json.loads(run("ip", "-j", "-4", "route", "show", "default").stdout or "[]")
@@ -115,15 +136,19 @@ def main():
                 break
         time.sleep(3)
     else:
-        print("[PTL] no NAT address found: nothing to isolate")
+        print("<5>[PTL] no NAT address found: nothing to isolate")
         return 0
     dns = run("resolvectl", "dns", dev).stdout.split()
     allowed = [gateway] + [d for d in dns if d.count(".") == 3]
     peers = peer_networks(own[0], allowed)
-    for net in peers:
+    have = blackholes()
+    missing = [net for net in peers if ipaddress.ip_network(net) not in have]
+    for net in missing:
         run("ip", "route", "replace", "blackhole", net)
     run("sysctl", "-qw", f"net.ipv6.conf.{dev}.disable_ipv6=1")
-    print(f"[PTL] {dev} ({own[0]}): no traffic with the other VMs of the NAT network")
+    if missing:   # "<5>" = notice: the unit logs nothing below that (it runs every minute)
+        print(f"<5>[PTL] {dev} ({own[0]}): no traffic with the other VMs of the NAT network "
+              f"({len(missing)} of {len(peers)} routes were missing)")
     return 0
 
 
@@ -140,11 +165,32 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/ptl-nat-guard
+# It runs every minute: only what it had to put back is worth a line in the journal.
+LogLevelMax=notice
 
 [Install]
 WantedBy=multi-user.target
 U
+cat > /etc/systemd/system/ptl-nat-guard.timer <<'U'
+[Unit]
+Description=Tenant 0: keep the management (NAT) network isolation in place
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=1min
+AccuracySec=10s
+Unit=ptl-nat-guard.service
+
+[Install]
+WantedBy=timers.target
+U
 systemctl daemon-reload
-systemctl enable -q ptl-nat-guard.service
+systemctl enable -q ptl-nat-guard.service ptl-nat-guard.timer
 systemctl restart ptl-nat-guard.service
-journalctl -u ptl-nat-guard.service -n 10 -o cat --no-pager | grep -F '[PTL]' | tail -1 || true
+systemctl restart ptl-nat-guard.timer
+routes=$(ip -4 route show type blackhole | wc -l)
+if (( routes )); then
+  echo "[PTL] no traffic with the other VMs of the NAT network ($routes routes, re-checked every minute)"
+else
+  echo "[PTL] the NAT network is not isolated yet (no route in place): the timer keeps trying" >&2
+fi

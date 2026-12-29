@@ -1,16 +1,60 @@
 ---
-# Install a oneshot unit that adds the lab routes via GW01 at boot.
-# `ip route replace` is idempotent and interface-agnostic (the egress NIC is
-# derived from the on-link gateway), so VirtualBox/VMware NIC names don't matter.
+# WEB01 reaches the players' network and the domain only through GW01. A route that only
+# `ip route` knows does not last: systemd-networkd puts the lab NIC's address back every
+# time it configures the NIC again (Vagrant makes it do so at each start of the VM), and
+# when a NIC loses its last address the kernel drops every route through it. So the routes
+# are kept in three layers:
+#   1. systemd-networkd adds them itself, together with the NIC's address;
+#   2. a oneshot unit adds the ones that are missing at boot (it waits for the lab NIC);
+#   3. a timer runs that unit again every minute.
+# The NIC is found by the gateway's address, never by its name: VirtualBox and VMware (and
+# Vagrant's and the lab's own netplan files) name it differently.
 
-- name: Install the lab-routes script (retries until GW01 is on-link)
+- name: Find the unit systemd-networkd configures the lab NIC from
+  ansible.builtin.shell: |
+    out=$(ip -o -4 route get {{ lab_gateway }}) || exit 0
+    case "$out" in *" via "*) exit 0 ;; esac     # not on-link: no lab NIC with an address
+    dev=$(printf '%s\n' "$out" | sed -n 's/.* dev \([^ ]*\).*/\1/p')
+    [ -n "$dev" ] || exit 0
+    networkctl status "$dev" --no-pager 2>/dev/null | sed -n 's|^ *Network File: *\(/.*\.network\)$|\1|p'
+  register: ptl_lab_unit
+  changed_when: false
+  when: lab_routes | length > 0
+
+- name: The lab routes belong to that unit (a drop-in)
+  when: (ptl_lab_unit.stdout | default('') | trim) is match('/.+[.]network$')
+  vars:
+    ptl_lab_dropin_dir: "/etc/systemd/network/{{ ptl_lab_unit.stdout | trim | basename }}.d"
+  block:
+    - name: Folder for the drop-in
+      ansible.builtin.file:
+        path: "{{ ptl_lab_dropin_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: systemd-networkd adds the lab routes whenever it configures the lab NIC
+      ansible.builtin.template:
+        src: 90-ptl-lab-routes.conf.j2
+        dest: "{{ ptl_lab_dropin_dir }}/90-ptl-lab-routes.conf"
+        owner: root
+        group: root
+        mode: "0644"
+      register: ptl_lab_dropin
+
+    - name: systemd-networkd reads it (and configures the lab NIC again)
+      ansible.builtin.command: networkctl reload
+      when: ptl_lab_dropin is changed
+      changed_when: true
+
+- name: Install the lab-routes script (adds the routes that are missing)
   ansible.builtin.template:
     src: ptl-lab-routes.sh.j2
     dest: /usr/local/sbin/ptl-lab-routes.sh
     owner: root
     group: root
     mode: "0755"
-  notify: Reload and restart lab routes
 
 - name: Install the lab-routes oneshot unit
   ansible.builtin.template:
@@ -19,7 +63,6 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Reload and restart lab routes
 
 - name: Install the lab-routes self-heal timer
   ansible.builtin.template:
@@ -28,18 +71,34 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Reload and restart lab routes
+  register: ptl_lab_timer
 
-- name: Enable and start the lab-routes unit
+- name: Enable the lab-routes unit (it runs at boot)
   ansible.builtin.systemd:
     name: ptl-lab-routes.service
     enabled: true
-    state: started
     daemon_reload: true
+
+# A restart, not a start: it is a oneshot, so this runs the script now. It also takes a lab
+# built before this change off its old unit, which stayed "active" for ever.
+- name: Run it now
+  ansible.builtin.systemd:
+    name: ptl-lab-routes.service
+    state: restarted
+  changed_when: false
 
 - name: Enable and start the lab-routes self-heal timer
   ansible.builtin.systemd:
     name: ptl-lab-routes.timer
     enabled: true
-    state: started
-    daemon_reload: true
+    state: "{{ 'restarted' if ptl_lab_timer is changed else 'started' }}"
+
+- name: Every lab route is in place
+  ansible.builtin.shell: |
+    for n in {{ lab_routes | join(' ') }}; do
+      [ -n "$(ip -4 route show exact "$n" via {{ lab_gateway }})" ] || echo "no route to $n through {{ lab_gateway }}"
+    done
+  register: ptl_lab_routes_now
+  changed_when: false
+  failed_when: ptl_lab_routes_now.stdout | trim | length > 0
+  when: lab_routes | length > 0

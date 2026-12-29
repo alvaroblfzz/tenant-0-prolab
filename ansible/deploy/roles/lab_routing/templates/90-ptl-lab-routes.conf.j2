@@ -1,0 +1,9 @@
+# Tenant 0 (Ansible, role lab_routing): the lab networks are reached through GW01.
+# systemd-networkd adds these routes each time it configures this NIC, so they are there
+# after a restart of the VM and after `netplan apply`.
+{% for net in lab_routes %}
+
+[Route]
+Destination={{ net }}
+Gateway={{ lab_gateway }}
+{% endfor %}

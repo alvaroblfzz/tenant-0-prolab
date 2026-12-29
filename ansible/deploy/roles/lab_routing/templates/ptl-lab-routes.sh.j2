@@ -1,29 +1,31 @@
 #!/bin/sh
 # PurpleLab static lab routes via GW01. Managed by Ansible (lab_routing role).
 #
-# Retry until the lab gateway is on-link. On a slow boot (e.g. VirtualBox nested
-# under Hyper-V) this unit can start before the lab NIC has its address, because
-# network-online.target only waits for the management NIC. A single
-# `ip route replace ... via {{ lab_gateway }}` then fails with "Network is
-# unreachable", and the return route (including the edge, 10.50.0.0/24) is never
-# installed -> the edge->WEB01 DNAT path silently breaks after a plain reboot
-# even though it worked right after provisioning. Best-effort: keep trying for
-# ~3 min, then exit 0 so a not-yet-ready NIC never fails the boot. A systemd
-# timer (ptl-lab-routes.timer) re-asserts the routes periodically afterwards, so
-# they self-heal even if GW01 was still down when this boot-time window elapsed
-# (e.g. all VMs cold-booting at once on a heavily loaded host). Without them
-# WEB01's replies to the edge leave via the NAT NIC (asymmetric routing) and the
-# client sites stop answering the player.
+# systemd-networkd adds these routes itself (a drop-in for the lab NIC's unit). This script
+# is the layer behind it: it adds the ones that are missing, at boot and then every minute
+# (ptl-lab-routes.timer), and says so in the journal only when it had to.
+#
+# Without them WEB01's replies to the edge leave via the NAT NIC (asymmetric routing): the
+# client sites are up and stop answering the player, and the backup job no longer reaches
+# FS01. At boot the lab NIC may not have its address yet (network-online.target only waits
+# for the management NIC) and `ip route replace ... via {{ lab_gateway }}` fails with
+# "Network is unreachable": it keeps trying for ~3 min, and never fails the boot.
 set -u
 
 i=0
 while [ "$i" -lt 90 ]; do
     ok=1
+    added=""
 {% for net in lab_routes %}
-    /usr/sbin/ip route replace {{ net }} via {{ lab_gateway }} || ok=0
+    if [ -z "$(/usr/sbin/ip -4 route show exact {{ net }} via {{ lab_gateway }})" ]; then
+        if /usr/sbin/ip route replace {{ net }} via {{ lab_gateway }} 2>/dev/null; then added="$added {{ net }}"; else ok=0; fi
+    fi
 {% endfor %}
+    # "<5>" = notice: the unit logs nothing below that (it runs every minute).
+    [ -n "$added" ] && echo "<5>[PTL] lab routes via {{ lab_gateway }} were missing and are back:$added"
     [ "$ok" = 1 ] && exit 0
     i=$((i + 1))
     sleep 2
 done
+echo "<4>[PTL] the lab routes via {{ lab_gateway }} could not be added: has the lab NIC got its address?"
 exit 0

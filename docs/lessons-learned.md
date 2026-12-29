@@ -47,6 +47,8 @@ on slow hosts (VirtualBox nested under Hyper-V):
   from inside) stayed green. The routes now live in a script (`ptl-lab-routes.sh`)
   that retries until GW01 is on-link. GW01 keeps the attacker's real source IP (no
   SNAT), so this return route is what makes the web answer the edge at all.
+  That was only half of it: the routes were also lost after a boot that went well
+  (see "After every `lab stop` and `lab start`" below).
 - **A Windows guest can freeze from the inside under Hyper-V.** With VirtualBox on
   the Hyper-V backend (NEM) a Windows VM can stop dead while VirtualBox still says
   `running`: its clock stops, the screen never changes, WinRM goes silent, and there
@@ -128,6 +130,28 @@ on slow hosts (VirtualBox nested under Hyper-V):
   all of them before it is created (a trigger in the Vagrantfile;
   `tools/tests/test-boxes-first.sh` proves the order with real Vagrant), a dropped SSH
   session is tried again, and `diagnose` says how to replace a VM that stays broken.
+- **After every `lab stop` and `lab start`, WEB01 had lost its routes, on both hypervisors.**
+  Two sets of routes were added from outside systemd-networkd: the ones that take WEB01
+  to the players' network and the domain through GW01, and, on VMware, the blackhole
+  routes that keep it away from the other VMs on the shared NAT network. At each start
+  Vagrant runs `netplan apply`, and systemd-networkd configures every NIC again. It
+  deletes the routes it did not add, and it puts the lab NIC's address back: a NIC that
+  loses its last address has every route through it dropped by the kernel, without a
+  word. Nine seconds after boot the routes were gone. The sites were up and no player
+  could open them, the pivot led nowhere, and on VMware WEB01 answered the other VMs.
+  A timer was there to put the routes back, and it had never run twice: its unit was a
+  oneshot with `RemainAfterExit=yes`, which stays "active", and a timer does not start
+  a unit that is active. A fresh build never showed any of this, because the routes
+  are added last, and `lab verify` asked from inside, where no route is needed. It came
+  out on the first restart of a lab on VMware, when `verify` found the NAT isolation
+  gone; the real-VM run on GitHub then showed the same loss on VirtualBox. Now
+  systemd-networkd adds the lab routes itself, with the lab NIC's address (a drop-in
+  for the NIC's unit), and is told to leave foreign routes alone
+  (`ManageForeignRoutes=no`) for the isolation. Behind both, a timer that does run puts
+  back whatever is missing, every minute. `lab verify` asks WEB01 for its routes and
+  opens the site from GW01's address on the players' network, and
+  `tools/tests/test-routes-stay.sh` runs the lab's script and role on a real systemd,
+  in a container, where each of these failures is reproduced first.
 - **Ansible Galaxy went offline for days, and no lab could be built.** GW01 used to
   download its three collections from Galaxy: the last download of a build that
   takes hours, and always the newest version. In December 2026 the Galaxy team

@@ -376,15 +376,37 @@ try:
 except Exception as e:  # noqa: BLE001
     check("render compose.override.yml.j2", False, str(e))
 
+# WEB01's routes through GW01: three layers (role lab_routing). The whole of it runs on a
+# real systemd in tools/tests/test-routes-stay.sh; here, what each file must say.
 try:
-    sh = render("ansible/deploy/roles/lab_routing/templates/ptl-lab-routes.sh.j2", dict(
-        lab_routes=["10.10.10.0/24", "10.10.20.0/24"], lab_gateway="10.10.50.1"))
+    ctx = dict(lab_routes=["10.10.10.0/24", "10.10.20.0/24"], lab_gateway="10.10.50.1")
+    tpl = "ansible/deploy/roles/lab_routing/templates/"
+    conf = render(tpl + "90-ptl-lab-routes.conf.j2", ctx)
+    check("lab routes: systemd-networkd adds each of them with the lab NIC's address",
+          conf.count("[Route]") == 2 and conf.count("Gateway=10.10.50.1") == 2
+          and "Destination=10.10.10.0/24" in conf and "Destination=10.10.20.0/24" in conf, conf)
+    sh = render(tpl + "ptl-lab-routes.sh.j2", ctx)
     check("ptl-lab-routes.sh.j2 renders routes", sh.count("/usr/sbin/ip route replace") == 2)
-    svc = render("ansible/deploy/roles/lab_routing/templates/ptl-lab-routes.service.j2", dict(
-        lab_routes=["10.10.10.0/24", "10.10.20.0/24"], lab_gateway="10.10.50.1"))
+    check("... and adds only the ones that are missing", sh.count("route show exact") == 2)
+    unit = lambda text: [l.strip() for l in text.splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    svc = unit(render(tpl + "ptl-lab-routes.service.j2", ctx))
     check("ptl-lab-routes.service.j2 runs the script", "ExecStart=/usr/local/sbin/ptl-lab-routes.sh" in svc)
+    # A oneshot that stays "active" after its script ends is never started again: the timer
+    # ran it once after boot and the routes it had to put back stayed lost.
+    check("... and does not stay active, so the timer can start it again",
+          "Type=oneshot" in svc and not any(l.startswith("RemainAfterExit") for l in svc), str(svc))
+    tmr = unit(render(tpl + "ptl-lab-routes.timer.j2", ctx))
+    check("ptl-lab-routes.timer.j2 runs it every minute, from boot",
+          {"OnBootSec=1min", "OnUnitActiveSec=1min", "Unit=ptl-lab-routes.service"} <= set(tmr), str(tmr))
+    tasks = yaml.safe_load(open(os.path.join(ROOT, "ansible/deploy/roles/lab_routing/tasks/main.yml")))
+    names = [t["name"] for t in tasks]
+    check("... and the role ends by checking that every route is there",
+          names[-1] == "Every lab route is in place" and "failed_when" in tasks[-1], str(names))
+    v = open(os.path.join(ROOT, "tools/verify-lab.sh"), encoding="utf-8").read()
+    check("lab verify asks WEB01 for its routes through GW01",
+          "WEB01 routes the lab networks through GW01" in v and "route show exact" in v)
 except Exception as e:  # noqa: BLE001
-    check("render ptl-lab-routes templates", False, str(e))
+    check("lab routes (role lab_routing)", False, str(e))
 
 print("\n==> " + ("ALL STATIC CHECKS PASSED" if ok else "SOME CHECKS FAILED"))
 sys.exit(0 if ok else 1)

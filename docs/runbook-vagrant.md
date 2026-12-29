@@ -147,7 +147,7 @@ Same `Vagrantfile`, same VMs, same playbooks. What changes, and why:
 | Vagrant provider | `virtualbox` (built in) | `vmware_desktop`: plugin `vagrant-vmware-desktop` + the Vagrant VMware Utility service |
 | Lab networks | internal networks `ptl_*` | LAN segments `ptl_*` (`connectionType = "pvn"`). Not Vagrant `private_network`: that creates host-only networks where the host takes `.1`, GW01's address |
 | Lab IP | set by Vagrant on Linux, `ptl-win-ip.ps1` on Windows | `tools/ptl-linux-net.sh` on Linux, `ptl-win-ip.ps1 -LabMac` on Windows, both by MAC address |
-| NAT adapter | one private NAT per VM | one NAT network shared by all the VMs, so each guest blocks the others there (a firewall rule on Windows, `ptl-nat-guard` on Linux). `lab verify` tests it |
+| NAT adapter | one private NAT per VM | one NAT network shared by all the VMs, so each guest blocks the others there (a firewall rule on Windows; on Linux `ptl-nat-guard`, blackhole routes that a timer re-checks every minute and that systemd-networkd is told not to delete). `lab verify` tests it |
 | Access from the host | ports forwarded on `127.0.0.1` | none forwarded: the host uses each VM's NAT address (`vagrant ssh-config gw01`; `lab info` shows the scoreboard's). VMware would publish them on every address of the host, and 26H1+ ignores the ones Vagrant's utility adds |
 | Freeze watchdog | on | not used (that hang is VirtualBox on Hyper-V) |
 
@@ -278,12 +278,14 @@ after a reboot. Check on GW01: `sudo docker ps` and `sudo nft list ruleset`.
 
 **Portal unreachable from Kali after a reboot, but the scoreboard works.** The
 scoreboard is a container local to GW01; the portal is the edge→WEB01 DNAT, which also
-needs WEB01's **return route** to the edge. On a slow boot WEB01 can come up before its
-lab NIC and fail to install that route, so `rp_filter` drops the forwarded SYN and the
-portal is unreachable while `verify` (run from inside) still passes. `ptl-lab-routes.sh`
-now retries until GW01 is on-link; if you still hit it, re-add the route on WEB01:
+needs WEB01's **return route** to the edge: without it `rp_filter` drops the forwarded
+SYN. WEB01's routes through GW01 (the edge, and the domain's networks for the pivot) used
+to be lost at every start of the lab (see lessons learned). systemd-networkd now adds
+them itself with the lab NIC's address, a timer puts back any that goes missing within a
+minute, and `lab verify` checks them ("WEB01 routes the lab networks through GW01"). A lab
+built before that gets it with `lab provision`; to put the routes back right now:
 ```bash
-vagrant ssh web01 -c "sudo ip route replace 10.50.0.0/24 via 10.10.50.1"
+vagrant ssh web01 -c "sudo systemctl restart ptl-lab-routes; ip -4 route"
 ```
 To see where the packet dies, on GW01 run
 `sudo tcpdump -ni any 'tcp port 80 and host 10.10.50.10'` while curling from Kali: a SYN

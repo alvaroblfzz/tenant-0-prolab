@@ -46,6 +46,19 @@ if [[ "$(curl -s -m 10 -o /dev/null -w '%{http_code} %{redirect_url}' http://10.
 fi
 chk "WEB01 answers by name, and the bare IP redirects" "$ok" "lab provision (re-creates the web containers)"
 
+# WEB01 answers the players' network, and reaches the domain, only through GW01. Those
+# routes were once lost at every restart (docs/lessons-learned.md) while every other check
+# stayed green: the sites were up and no player could open them.
+out=$(q web01 -m ansible.builtin.shell -a 'for n in {{ lab_routes | join(" ") }}; do [ -n "$(ip -4 route show exact $n via {{ lab_gateway }})" ] || echo "PTL_NO_ROUTE $n"; done; echo PTL_ROUTES_CHECKED')
+gone=$(grep -o 'PTL_NO_ROUTE [0-9./]*' <<<"$out" | cut -d' ' -f2 | paste -sd' ')
+chk "WEB01 routes the lab networks through GW01" "$([[ "$out" == *PTL_ROUTES_CHECKED* && -z "$gone" ]] && echo 1 || echo 0)" \
+  "lab provision (role lab_routing)${gone:+: no route to $gone}" "Until then: vagrant ssh web01 -c 'sudo systemctl restart ptl-lab-routes'"
+# ... and from where a player stands: GW01 opens the site from its own address on the edge
+# network, so WEB01's answer has to find its way back there.
+code=$(curl -s -m 10 --interface 10.50.0.1 -o /dev/null -w '%{http_code}' http://10.10.50.10/)
+chk "WEB01 answers the players' network (10.50.0.0/24)" "$([[ "$code" == 302 ]] && echo 1 || echo 0)" \
+  "lab provision (roles lab_routing and gw01_firewall)" "Until then: vagrant ssh web01 -c 'sudo systemctl restart ptl-lab-routes'"
+
 # The foothold flag is written by the Aether entrypoint at start: a malformed value
 # (e.g. a stray brace) would never validate on the scoreboard.
 out=$(q web01 -b -m ansible.builtin.shell -a 'docker exec $(docker ps -qf name=aether | head -1) cat /var/www/foothold.flag')

@@ -1,7 +1,0 @@
----
-- name: Reload and restart lab routes
-  ansible.builtin.systemd:
-    name: ptl-lab-routes.service
-    daemon_reload: true
-    enabled: true
-    state: restarted

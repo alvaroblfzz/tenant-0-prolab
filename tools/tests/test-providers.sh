@@ -174,8 +174,53 @@ assert b == want, sorted(b ^ want)
 b = blocked("172.16.4.9/22", ["172.16.7.200"])
 assert "172.16.7.200" not in b and "172.16.4.9" not in b and len(b) == 1024 - 6, len(b)
 print("  ok   blocks the other VMs; keeps itself, the PC, the gateway and the DHCP server")
+
+# The guard runs every minute. With `ip` and `resolvectl` answered from here: it adds the
+# routes that are missing, only those, and says something only when it had to add one.
+import contextlib, io, json
+class Out:
+    def __init__(self, text=""): self.stdout = text
+def guard(have):
+    added = []
+    def run(*cmd):
+        if cmd[:6] == ("ip", "-j", "-4", "route", "show", "default"):
+            return Out(json.dumps([{"dst": "default", "gateway": "192.168.80.2", "dev": "eth0"}]))
+        if cmd[:6] == ("ip", "-j", "-4", "addr", "show", "dev"):
+            return Out(json.dumps([{"addr_info": [{"local": "192.168.80.131", "prefixlen": 24}]}]))
+        if cmd[:7] == ("ip", "-j", "-4", "route", "show", "type", "blackhole"):
+            return Out(json.dumps([{"type": "blackhole", "dst": d} for d in have]))
+        if cmd[0] == "resolvectl":
+            return Out("Link 2 (eth0): 192.168.80.2")
+        if cmd[:4] == ("ip", "route", "replace", "blackhole"):
+            added.append(cmd[4])
+        return Out()
+    g.run, said = run, io.StringIO()
+    with contextlib.redirect_stdout(said):
+        assert g.main() == 0
+    return added, said.getvalue()
+every, said = guard([])
+assert len(every) == 17 and "17 of 17 routes were missing" in said, (every, said)
+kernel = [n[:-3] if n.endswith("/32") else n for n in every]     # the kernel shows a /32 bare
+assert guard(kernel) == ([], ""), guard(kernel)
+again, said = guard(kernel[:5] + kernel[7:])
+assert again == every[5:7] and "2 of 17 routes were missing" in said, (again, said)
+print("  ok   run again and again: it puts back only the routes that are gone, and is silent otherwise")
 P
 then :; else echo "  FAIL NAT isolation ranges"; fail=1; fi
+
+net_sh=$(cat "$ROOT/tools/ptl-linux-net.sh")
+# The part of the script that writes networkd's setting, run here with a scratch file and
+# a systemctl that only counts: the file says what it must, and networkd is restarted when
+# the file changes and only then.
+keep_part=$(sed -n '/^KEEP=\/etc\/systemd\/networkd.conf.d\//,/^fi$/p' <<<"$net_sh" | sed "1s#.*#KEEP='$T/networkd.conf.d/10-ptl.conf'#")
+keep_run() { ( systemctl() { echo "$*" >> "$T/systemctl"; }; eval "$keep_part" ) >/dev/null; }
+: > "$T/systemctl"; keep_run; keep_run
+expect "networkd is told to leave the guard's routes alone" "[Network]|ManageForeignRoutes=no" \
+  "$(grep -v '^#' "$T/networkd.conf.d/10-ptl.conf" 2>/dev/null | paste -sd'|')"
+expect "... and it is restarted for that once, not at every run" "restart systemd-networkd" "$(paste -sd'|' "$T/systemctl")"
+expect "... and a timer runs the guard every minute, from boot" "OnBootSec=30s OnUnitActiveSec=1min Unit=ptl-nat-guard.service" \
+  "$(sed -n "/ptl-nat-guard.timer <<'U'/,/^U\$/p" <<<"$net_sh" | grep -E '^(OnBootSec|OnUnitActiveSec|Unit)=' | paste -sd' ')"
+expect "... both are enabled" 1 "$(grep -c '^systemctl enable -q ptl-nat-guard.service ptl-nat-guard.timer$' <<<"$net_sh")"
 
 [ "$fail" -eq 0 ] && echo "providers: all checks passed"
 exit "$fail"

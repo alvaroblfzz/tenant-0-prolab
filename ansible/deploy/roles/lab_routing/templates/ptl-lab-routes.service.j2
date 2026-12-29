@@ -5,11 +5,14 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-RemainAfterExit=yes
+# No RemainAfterExit: the timer starts this unit again every minute, and a unit that
+# stays "active" after its script ends is never started again.
 # The script retries until GW01 is on-link, so a slow boot (where the lab NIC is
 # not up yet when this unit starts) still gets the routes instead of failing once
 # and leaving them unset. Routes live in the script, not here.
 ExecStart=/usr/local/sbin/ptl-lab-routes.sh
+# Only what the script had to put back is worth a line in the journal.
+LogLevelMax=notice
 
 [Install]
 WantedBy=multi-user.target

@@ -250,11 +250,11 @@ def network_map(data):
     d = nets["dmz"]
     s.append(box(30, 306, 1210, 424, d["name"], C["dmz"]))
     s.append(node(by["WEB01"], 50, 342, 330, NODE_H))
-    s.append(t(400, 364, "The shared-hosting node: every tenant site runs as a container on its", 11.5, C["muted"]))
-    s.append(t(400, 383, "Docker network (below); the node's backup job runs the tenants' hooks as root.", 11.5, C["muted"]))
+    s.append(t(400, 364, "The provider's shared-hosting node: every client site runs here", 11.5, C["muted"]))
+    s.append(t(400, 383, "as a container, on the Docker network below.", 11.5, C["muted"]))
     h = nets["hosting"]
     s.append(box(50, 424, 1170, 292, h["name"], C["hosting"],
-                 sub="Docker bridge 'web' on WEB01 · tenants reach each other"))
+                 sub="Docker bridge 'web' on WEB01 · every hostname is a container"))
     groups = [
         ("KronoCapital · bank", ["KC-WWW01", "KC-DASH01"], 66, 1),
         ("Medisync · health", ["MS-PORTAL01", "MS-DB01"], 300, 1),

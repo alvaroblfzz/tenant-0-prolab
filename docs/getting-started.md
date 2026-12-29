@@ -340,8 +340,8 @@ have not been through a complete live build yet.
   ✔ Domain DNS answers only the lab IP (10.10.10.10)
   ✔ FS01 joined to the domain
   ✔ FS01 shares Deploy and HostingBackups published
-  ✔ WEB01 tenant backup job scheduled (root cron)
-  ✔ WEB01 backup job reaches FS01 as svc-webbackup
+  ✔ WEB01 scheduled job in place
+  ✔ WEB01 scheduled job reaches FS01
 
   ✔ Everything works. Next: lab info
 ```

@@ -275,7 +275,7 @@ play is idempotent and resumes.
 `win_lab_routing` adds the route to `10.10.10.0/24` and `unir-dominio.yml` points its
 DNS at DC01. Verify on WS01: `nltest /dsgetdc:corp.purplelab.internal`.
 
-**WEB01's backup job can't reach FS01 (`verify`: "backup job reaches FS01").** The
+**WEB01's backup job can't reach FS01 (`verify`: "scheduled job reaches FS01").** The
 job runs every 2 minutes as root and pushes to `//10.10.10.30/HostingBackups` by
 IP, so no WEB01 DNS is needed. Read its log and test the share by hand:
 ```bash

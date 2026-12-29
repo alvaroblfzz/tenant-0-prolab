@@ -236,12 +236,12 @@ from one file, [tools/prolab/machines.yml](tools/prolab/machines.yml), by
 | VM | Profile | OS (Vagrant box) | Software it runs | Network | RAM |
 |---|---|---|---|---|---|
 | `gw01` | both | Ubuntu 24.04 (`bento/ubuntu-24.04`, or `gusztavvargadr/ubuntu-server` once Vagrant Cloud closes) | **nftables** router/firewall between every network; **Ansible** controller that configures the whole lab from inside; **Docker** with the flag **scoreboard** (PHP 8.2 + Apache) | EDGE · `10.50.0.1` (the given entry) | 2 GB |
-| `web01` | both | Ubuntu 24.04 (the same box as `gw01`) | **Docker Engine + Compose** with 7 containers: nginx front proxy, **Grafana**, four **PHP 8.2 + Apache** sites and **MariaDB 11**; a root **cron** backup job with **smbclient** | DMZ | 4 GB |
+| `web01` | both | Ubuntu 24.04 (the same box as `gw01`) | **Docker Engine + Compose** with 7 containers: nginx front proxy, **Grafana**, four **PHP 8.2 + Apache** sites and **MariaDB 11** | DMZ | 4 GB |
 | `dc01` | both | Windows Server 2025, Microsoft evaluation (`gusztavvargadr/windows-server`) | **Active Directory Domain Services** and **DNS** for `corp.purplelab.internal` | SERVERS | 4 GB |
 | `fs01` | both | Windows Server 2025, Microsoft evaluation | **SMB file server** (`Deploy`, `HostingBackups` shares), domain member | SERVERS | 3 GB |
 | `ws01` | both | Windows 10, Microsoft evaluation (`gusztavvargadr/windows-10`) | Domain **workstation** with **WinRM**, local services and the helpdesk files of the story | USERS | 4 GB |
-| `dc02` | extended | Windows Server 2025, Microsoft evaluation | Second **domain controller** + **AD CS** (enterprise CA with an ESC1 template) | SERVERS | 4 GB |
-| `ws02` | extended | Windows 10, Microsoft evaluation | Second domain **workstation** (delegation account's service) | USERS | 4 GB |
+| `dc02` | extended | Windows Server 2025, Microsoft evaluation | Second **domain controller** + **AD CS** (enterprise CA) | SERVERS | 4 GB |
+| `ws02` | extended | Windows 10, Microsoft evaluation | Second domain **workstation** | USERS | 4 GB |
 | `mssql01` | extended | Windows Server 2025, Microsoft evaluation | **SQL Server Express**, domain member | SERVERS | 4 GB |
 | `bkp01` | extended | Windows Server 2025, Microsoft evaluation | Backup server on its own STORAGE network (no flag yet) | STORAGE | 4 GB |
 
@@ -402,8 +402,8 @@ flowchart LR
   ✔ Domain DNS answers only the lab IP (10.10.10.10)
   ✔ FS01 joined to the domain
   ✔ FS01 shares Deploy and HostingBackups published
-  ✔ WEB01 tenant backup job scheduled (root cron)
-  ✔ WEB01 backup job reaches FS01 as svc-webbackup
+  ✔ WEB01 scheduled job in place
+  ✔ WEB01 scheduled job reaches FS01
 
   ✔ Everything works. Next: lab info
 ```

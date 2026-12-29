@@ -10,12 +10,13 @@ mkdir -p "$T/lab/tools" "$T/bin"
 cp "$ROOT/lab.sh" "$T/lab/lab.sh"; cp "$ROOT/tools/diagnose.tsv" "$T/lab/tools/"
 cat > "$T/bin/vagrant" <<'F'
 #!/usr/bin/env bash
-# MODE=transient-once | transient-always | reset-once | hard
+# MODE=transient-once | transient-always | reset-once | adapters-once | hard
 n=$(( $(cat "$COUNT" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$COUNT"
 case "$MODE" in
   transient-once)   if [ "$n" -eq 1 ]; then echo 'fatal: [dc01]: UNREACHABLE! => No route to host'; echo 'dc01 : ok=3 unreachable=1 failed=0'; exit 2; fi ;;
   transient-always) echo 'fatal: [dc01]: UNREACHABLE! => No route to host'; echo 'dc01 : ok=3 unreachable=1 failed=0'; exit 2 ;;
   reset-once)       if [ "$n" -eq 1 ]; then echo 'SSH connection was reset! This usually happens when the machine is'; exit 1; fi ;;
+  adapters-once)    if [ "$n" -eq 1 ]; then printf 'An error was encountered while generating the current list of\navailable VMware adapters in use on this system.\n'; exit 1; fi ;;
   hard)             echo 'fatal: [dc01]: FAILED! => {"msg": "boom"}'; echo 'dc01 : ok=3 unreachable=0 failed=1'; exit 2 ;;
 esac
 echo 'dc01 : ok=9 unreachable=0 failed=0'
@@ -31,6 +32,7 @@ expect() { if [ "$2" = "$3" ]; then echo "  ok   $1"; else echo "  FAIL $1 (got 
 expect "a temporary failure is repeated once and then succeeds (exit 0, 2 calls)" "0 2" "$(run transient-once)"
 expect "a persistent temporary failure stops after 2 repeats (exit 1, 3 calls)" "1 3" "$(run transient-always)"
 expect "a VM that dropped its SSH session gets another try (exit 0, 2 calls)" "0 2" "$(run reset-once)"
+expect "VMware not answering Vagrant about its networks gets another try (exit 0, 2 calls)" "0 2" "$(run adapters-once)"
 expect "a real task failure is NOT repeated (exit 1, 1 call)" "1 1" "$(run hard)"
 
 echo "== up carries on where the configuration stopped =="
@@ -57,6 +59,9 @@ expect "commands in the advice are spelled for this wrapper, and the word lab is
 printf '==> web01: Running provisioner: lab-ip (shell)...\nSSH connection was reset! This usually happens when the machine is\ntaking too long to reboot.\n' > "$T/reset.log"
 expect "a VM that stopped answering over SSH is explained, with what to do if it is damaged" "1 1" \
   "$(say "$T/reset.log" failed | grep -c 'stopped answering over SSH') $(say "$T/reset.log" failed | grep -c 'vagrant destroy -f <vm>, then \./lab\.sh up')"
+printf 'An error was encountered while generating the current list of\navailable VMware adapters in use on this system.\n\n  Get "http://localhost:49670/api/vmnet": dial tcp [::1]:49670: connection refused\n' > "$T/adapters.log"
+expect "VMware not answering about its networks is explained as temporary" "1 1" \
+  "$(say "$T/adapters.log" failed | grep -c 'did not answer when Vagrant asked for its networks') $(say "$T/adapters.log" failed | grep -c 'Run the same command again')"
 printf 'something this tool has never seen\nlast line of the run\n' > "$T/odd.log"
 expect "a failure it does not know shows the end of the run, not 'no errors'" "1 0" \
   "$(say "$T/odd.log" failed | grep -c 'last line of the run') $(say "$T/odd.log" failed | grep -c 'No errors found')"

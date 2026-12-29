@@ -22,6 +22,7 @@ set /a n+=1
 >"%PTL_TEST_COUNT%" echo %n%
 if "%PTL_TEST_MODE%"=="transient-once" if %n%==1 ( echo fatal: [dc01]: UNREACHABLE! =^> No route to host& echo dc01 : ok=3 unreachable=1 failed=0& exit /b 2 )
 if "%PTL_TEST_MODE%"=="transient-always" ( echo fatal: [dc01]: UNREACHABLE! =^> No route to host& echo dc01 : ok=3 unreachable=1 failed=0& exit /b 2 )
+if "%PTL_TEST_MODE%"=="adapters-once" if %n%==1 ( echo An error was encountered while generating the current list of& echo available VMware adapters in use on this system.& exit /b 1 )
 if "%PTL_TEST_MODE%"=="hard" ( echo fatal: [dc01]: FAILED! =^> boom& echo dc01 : ok=3 unreachable=0 failed=1& exit /b 2 )
 echo dc01 : ok=9 unreachable=0 failed=0
 '@ | Set-Content -Encoding ASCII "$T\bin\vagrant.cmd"
@@ -45,6 +46,7 @@ function Expect($name, $want, $got) {
 }
 Expect 'a temporary failure is repeated once and then succeeds (exit 0, 2 calls)' '0 2' (Run 'transient-once')
 Expect 'a persistent temporary failure stops after 2 repeats (exit 1, 3 calls)' '1 3' (Run 'transient-always')
+Expect 'VMware not answering Vagrant about its networks gets another try (exit 0, 2 calls)' '0 2' (Run 'adapters-once')
 Expect 'a real task failure is NOT repeated (exit 1, 1 call)' '1 1' (Run 'hard')
 $mark = "$T\lab\.vagrant\ptl\configured"
 Remove-Item $mark -ErrorAction SilentlyContinue

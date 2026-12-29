@@ -166,6 +166,16 @@ on slow hosts (VirtualBox nested under Hyper-V):
   Vagrantfile those images carry and checks that every port left is on `127.0.0.1`. A
   lab built before this keeps the old forward until its VMs are started again with the
   new files (`lab stop`, then `lab start`).
+- **VMware's own service can stop right after starting, and Vagrant then fails before
+  it does anything.** On VMware, Vagrant asks for the computer's networks through
+  `vmrest`, Workstation's REST service, which Vagrant's VMware utility starts on demand.
+  On a healthy lab it once exited 1.4 seconds after starting: `lab verify` stopped with
+  `An error was encountered while generating the current list of available VMware
+  adapters`, and the same command passed three minutes later with nothing changed in
+  between. The wrappers now take that message for a temporary failure (`up` and
+  `provision` repeat the run by themselves) and `diagnose` explains it. Vagrant wraps
+  its messages, so a signature has to fit on one of their lines: this one is matched by
+  its second line.
 - **Ansible Galaxy went offline for days, and no lab could be built.** GW01 used to
   download its three collections from Galaxy: the last download of a build that
   takes hours, and always the newest version. In December 2026 the Galaxy team

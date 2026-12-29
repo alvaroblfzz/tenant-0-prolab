@@ -228,7 +228,7 @@ run_logged() {  # run_logged <name> <command...>
 # What a temporary failure looks like in a log: a VM that did not answer, a timeout, a
 # network blip. A task that really failed ("FAILED!") is not on this list: repeating it
 # would only cost time.
-TRANSIENT_RE='UNREACHABLE|[Tt]imed out|WinRMOperationTimeoutError|Connection (reset|aborted|refused)|SSH connection was reset|BrokenPipe|Max retries exceeded|No route to host|Temporary failure in name resolution|Could not resolve host|error occurred while downloading|Service Unavailable|PyPI did not deliver'
+TRANSIENT_RE='UNREACHABLE|[Tt]imed out|WinRMOperationTimeoutError|Connection (reset|aborted|refused)|SSH connection was reset|BrokenPipe|Max retries exceeded|No route to host|Temporary failure in name resolution|Could not resolve host|error occurred while downloading|Service Unavailable|PyPI did not deliver|available VMware adapters in use'
 
 # run_retry <name> <command...>: run_logged, and when the run stopped on something
 # temporary repeat the same command, at most twice. Finished steps are skipped, so each

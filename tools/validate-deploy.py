@@ -369,8 +369,12 @@ try:
         text = open(os.path.join(ROOT, wrapper), newline="").read()
         check(f"{wrapper}: a VM that dropped its SSH session gets another try",
               "Connection (reset|aborted|refused)|SSH connection was reset|" in text)
+        check(f"{wrapper}: VMware not answering Vagrant about its networks gets another try",
+              "|available VMware adapters in use'" in text)
     rows = [l.split("\t") for l in open(os.path.join(ROOT, "tools/diagnose.tsv")).read().splitlines() if l and not l.startswith("#")]
     check("... and diagnose explains it", any(r[0] == "SSH connection was reset" and len(r) == 3 for r in rows))
+    check("... and diagnose explains that one too, by the second line of the message (Vagrant wraps them)",
+          all(len(r) == 3 for r in rows) and any(r[0] == "available VMware adapters in use on this system" for r in rows))
 except Exception as e:  # noqa: BLE001
     check("images first and SSH resets", False, str(e))
 

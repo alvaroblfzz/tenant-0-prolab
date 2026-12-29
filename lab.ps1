@@ -319,7 +319,7 @@ function Get-WatchdogResets {
 # What a temporary failure looks like in a log: a VM that did not answer, a timeout, a
 # network blip. A task that really failed ("FAILED!") is not on this list: repeating it
 # would only cost time.
-$TransientRe = 'UNREACHABLE|[Tt]imed out|WinRMOperationTimeoutError|Connection (reset|aborted|refused)|SSH connection was reset|BrokenPipe|Max retries exceeded|No route to host|Temporary failure in name resolution|Could not resolve host|error occurred while downloading|Service Unavailable|PyPI did not deliver'
+$TransientRe = 'UNREACHABLE|[Tt]imed out|WinRMOperationTimeoutError|Connection (reset|aborted|refused)|SSH connection was reset|BrokenPipe|Max retries exceeded|No route to host|Temporary failure in name resolution|Could not resolve host|error occurred while downloading|Service Unavailable|PyPI did not deliver|available VMware adapters in use'
 # The case counts: every Ansible summary has "unreachable=0", which is not "UNREACHABLE!".
 function Test-TransientLog($log) { [bool](Select-String -CaseSensitive -Path $log -Pattern $TransientRe -Quiet) }
 

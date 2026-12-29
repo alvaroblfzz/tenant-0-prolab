@@ -88,8 +88,8 @@ in_vm 'systemctl restart systemd-networkd; sleep 4'
   && ok "run again: networkd is not restarted a second time" || bad "a second run restarted networkd again"
 
 # Something else removes two routes: the timer brings them back.
-in_vm 'ip -4 route show type blackhole | head -2 | while read -r _ net _; do ip route del blackhole "$net"; done'
-[[ "$(blackholes)" == "$(( n - 2 ))" ]] || bad "the test could not remove two routes"
+left=$(in_vm 'ip -4 route show type blackhole | head -2 | while read -r _ net _; do ip route del blackhole "$net"; done; ip -4 route show type blackhole | wc -l')
+[[ "$left" == "$(( n - 2 ))" ]] || bad "the test could not remove two routes"
 wait_for "$n" blackholes && ok "two routes removed by hand: the timer put them back" || bad "two routes removed by hand never came back"
 said=$(in_vm 'journalctl -u ptl-nat-guard.service --no-pager -o cat')
 grep -q '2 of .* routes were missing' <<<"$said" && ! grep -Eq 'Starting|Finished|Deactivated' <<<"$said" \
@@ -134,10 +134,12 @@ in_vm 'systemctl start ptl-lab-routes.timer'
 
 # Layers 2 and 3 alone (no drop-in, as on a VM where the lab NIC's unit was not found): the
 # same reconfiguration loses every route, and the timer has to bring them back. Twice: the
-# old timer ran once and never again.
-in_vm 'rm -rf /etc/systemd/network/*.network.d; networkctl reload; sleep 3; networkctl reconfigure vlab0; sleep 2'
+# old timer ran once and never again. The timer waits until the loss has been seen: it runs
+# every minute, and a run in those seconds would put the routes back before the check.
+in_vm 'systemctl stop ptl-lab-routes.timer; rm -rf /etc/systemd/network/*.network.d; networkctl reload; sleep 3; networkctl reconfigure vlab0; sleep 2'
 [[ "$(lab_routes)" == 0 ]] && ok "(the fault is real here: without networkd's help the routes are lost)" \
   || bad "the routes survived without networkd's help: the test no longer shows the fault"
+in_vm 'systemctl start ptl-lab-routes.timer'
 wait_for 4 lab_routes && ok "... and the timer put them back" || bad "the timer did not put the routes back"
 in_vm 'ip route del 10.50.0.0/24; ip route del 10.10.10.0/24'
 wait_for 4 lab_routes && ok "... and again, a minute later, when two are removed by hand" || bad "the timer did not run a second time"

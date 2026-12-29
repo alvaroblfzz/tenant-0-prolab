@@ -87,6 +87,49 @@ a random per-lab password and Linux SSH is key-only, so they are not a way in. A
 domain **lockout policy** (5 attempts / 30 min) keeps password spraying out of the
 picture: every domain credential is found, not guessed.
 
+The chain at a glance. An arrow carries what a step hands over to the next one; the
+dotted ones lead to the two side objectives.
+
+```mermaid
+flowchart TB
+  subgraph R1["Phases 1 and 2 · client sites, then the shared-hosting node"]
+    direction LR
+    O1["<b>obj-01 · KC-DASH01</b><br/>Grafana 8.3.0,<br/>CVE-2021-43798"]
+    O3["<b>obj-03 · AE-OPS01</b><br/>command injection,<br/>the single foothold"]
+    O5["<b>obj-05 · WEB01</b><br/>backup hook<br/>run by root"]
+    O2["<b>obj-02 · MS-PORTAL01</b><br/>report IDOR<br/>(side objective)"]
+    O4["<b>obj-04 · MS-DB01</b><br/>a tenant's database<br/>(side objective)"]
+    O1 -- "operator<br/>login" --> O3
+    O3 -- "www-data<br/>shell" --> O5
+    O1 -. "member<br/>login" .-> O2
+    O3 -. "database<br/>credential" .-> O4
+  end
+  subgraph R2["Phases 3 and 4 · into the domain, then the workstation"]
+    direction LR
+    O6["<b>obj-06 · FS01</b><br/>Deploy share,<br/>unattend.xml"]
+    O7["<b>obj-07 · WS01</b><br/>WinRM as dortega,<br/>helpdesk log"]
+    O8["<b>obj-08 · WS01</b><br/>runas as jmolina"]
+    O9["<b>obj-09 · WS01</b><br/>service DACL,<br/>SYSTEM, LSA secrets"]
+    O6 -- "dortega" --> O7
+    O7 -- "jmolina" --> O8
+    O8 -- "service<br/>right" --> O9
+  end
+  subgraph R3["Phases 5 to 7 · second pivot, domain control, persistence"]
+    direction LR
+    O10["<b>obj-10 · FS01</b><br/>GenericWrite,<br/>targeted Kerberoast"]
+    O11["<b>obj-11 · DC01</b><br/>AddSelf to<br/>GG_DirSync_Admins"]
+    O12["<b>obj-12 · DC01</b><br/>WriteDacl,<br/>DCSync"]
+    O13["<b>obj-13 · DC01</b><br/>forged ticket,<br/>ghost RID 31337"]
+    O10 -- "lromero" --> O11
+    O11 -- "WriteDacl" --> O12
+    O12 -- "krbtgt" --> O13
+  end
+  R1 -- "root on WEB01,<br/>svc-webbackup,<br/>a SOCKS tunnel" --> R2
+  R2 -- "svc-inventory, from<br/>WS01's LSA secrets" --> R3
+```
+
+The same line, step by step:
+
 ```
 Internet (Kali) ── reaches only WEB01:80 + :3000 (GW01 port-forward)
   │
@@ -362,6 +405,27 @@ dirb's `big.txt` (already in Kali). They go into `/etc/hosts` too.
   passwords, remove stale services.
 
 ## Phase 5 — Second pivot
+
+Phases 5 and 6 are one path through the directory's permissions. The solid arrows are
+rights BloodHound draws from the first domain user on; the dotted ones are not in the
+directory, and the player finds them by using each credential.
+
+```mermaid
+flowchart TB
+  subgraph P5["Phase 5 · second pivot"]
+    direction LR
+    A(["svc-inventory"]) -- "GenericWrite" --> B(["svc-filesync"])
+    B -. "local admin" .-> C["FS01"]
+    C -. "stored credential" .-> D(["lromero"])
+  end
+  subgraph P6["Phase 6 · domain control"]
+    direction LR
+    E(["lromero"]) -- "AddSelf" --> F{{"GG_DirSync_Admins"}}
+    F -- "WriteDacl" --> G[("domain root")]
+    G -. "DCSync" .-> H(["krbtgt"])
+  end
+  P5 --> P6
+```
 
 ### obj-10 · GenericWrite → targeted Kerberoast → admin on FS01 (pivot 2)
 

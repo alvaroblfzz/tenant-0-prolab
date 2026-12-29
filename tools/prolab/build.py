@@ -3,6 +3,9 @@
 
 Writes:
   docs/img/network-map.svg      every machine, by network (README and PDF)
+  docs/img/attack-path.svg      the phases of the scoreboard and the machines each one
+                                is played on (README); nothing the scoreboard hides
+  docs/img/banner.svg           the README header
   scoreboard/web/index.html     the "Machines" list, the machine tag on each
                                 objective and the machines counter
   README.md                     the machines table
@@ -26,6 +29,8 @@ COMPOSE = ROOT / "web/docker-compose.yml"
 SCOREBOARD = ROOT / "scoreboard/web/index.html"
 README = ROOT / "README.md"
 MAP = ROOT / "docs/img/network-map.svg"
+PATH = ROOT / "docs/img/attack-path.svg"
+BANNER = ROOT / "docs/img/banner.svg"
 
 esc = html.escape
 
@@ -291,7 +296,7 @@ def network_map(data):
     s.append(t(lx + 46, ly, "flags on the machine: own it by capturing them all", 11.5, C["muted"]))
     lx += 400
     s.append(f'<rect x="{lx}" y="{ly - 12}" width="30" height="16" rx="4" fill="none" stroke="{C["accent"]}" stroke-dasharray="5 4"/>')
-    s.append(t(lx + 40, ly, "extended profile only (PROFILE=ampliado)", 11.5, C["muted"]))
+    s.append(t(lx + 40, ly, "extended profile only (PROFILE=extended)", 11.5, C["muted"]))
     lx += 330
     s.append(f'<rect x="{lx}" y="{ly - 12}" width="30" height="16" rx="4" fill="{C["panel"]}" stroke="{C["line"]}"/>')
     s.append(t(lx + 40, ly, "no flag", 11.5, C["muted"]))
@@ -301,6 +306,227 @@ def network_map(data):
     lx += 80
     s.append(os_icon(lx, ly - 12, "windows"))
     s.append(t(lx + 22, ly, "Windows", 11.5, C["muted"]))
+    s.append("</svg>")
+    return "\n".join(s) + "\n"
+
+
+# --- attack path (SVG) --------------------------------------------------------------
+
+def phases(data, page):
+    """The scoreboard's phases in order, with the machines each one is played on.
+
+    Everything here is already on the scoreboard a player sees from the start (phase
+    names, which objective belongs to which phase and machine), so the drawing gives
+    nothing away."""
+    owner = {o: m for m in data["machines"] for o in m["objectives"]}
+    out = []
+    for m in re.finditer(r'<section class="fase".*?<span class="fase__orden">Phase (\d+)</span>\s*([^<]+)</h3>'
+                         r'(.*?)</section>', page, re.S):
+        objectives = re.findall(r'<li class="objetivo" id="(obj-\d+)"', m.group(3))
+        hosts = []
+        for o in objectives:
+            if owner[o] not in hosts:
+                hosts.append(owner[o])
+        out.append({"n": int(m.group(1)), "name": html.unescape(m.group(2).strip()),
+                    "objectives": objectives, "machines": hosts})
+    if not out:
+        raise SystemExit("the scoreboard page has no phases to draw")
+    return out
+
+
+def arrow(x1, y1, x2, y2, color=None):
+    """A straight connector with an arrowhead at (x2, y2); horizontal or vertical."""
+    c = color or C["muted"]
+    if y1 == y2:
+        d = 1 if x2 > x1 else -1
+        head = f"M{x2 - 7 * d} {y2 - 4.5}L{x2} {y2}L{x2 - 7 * d} {y2 + 4.5}"
+    else:
+        d = 1 if y2 > y1 else -1
+        head = f"M{x2 - 4.5} {y2 - 7 * d}L{x2} {y2}L{x2 + 4.5} {y2 - 7 * d}"
+    return (f'<path d="M{x1} {y1}L{x2} {y2}" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round"/>'
+            f'<path d="{head}" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+
+
+def chips(x_right, y, stats, size=1.0):
+    """Stat pills, right-aligned at x_right (the map's header style)."""
+    s, x = [], x_right
+    for value, label in reversed(stats):
+        w = (26 + len(value) * 11 + len(label) * 7.2) * size
+        x -= w
+        s.append(f'<rect x="{x:.1f}" y="{y}" width="{w:.1f}" height="{34 * size:.1f}" rx="{17 * size:.1f}" '
+                 f'fill="{C["panel2"]}" stroke="{C["line"]}"/>')
+        s.append(t(round(x + 14 * size, 1), round(y + 23 * size, 1), value, round(16 * size, 1), C["accent"], 800, SANS))
+        s.append(t(round(x + (20 + len(value) * 11) * size, 1), round(y + 22 * size, 1), label,
+                   round(12 * size, 1), C["muted"]))
+        x -= 10 * size
+    return "".join(s)
+
+
+def phase_card(ph, x, y, w, h):
+    s = [f'<g><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{C["panel2"]}" stroke="{C["accent"]}" '
+         f'stroke-width="1.6"/>',
+         t(x + 14, y + 24, f'PHASE {ph["n"]}', 10.5, C["accent"], 700, SANS, spacing=1.5),
+         t(x + 14, y + 46, ph["name"], 15, C["text"], 700, SANS)]
+    if len(ph["name"]) * 8.4 > w - 28:
+        raise SystemExit(f'phase {ph["n"]}: {ph["name"]!r} is too long for its card')
+    for i, m in enumerate(ph["machines"]):
+        my = y + 62 + i * 21
+        s.append(os_icon(x + 14, my, m["os"]))
+        s.append(t(x + 36, my + 11.5, m["hostname"], 12, C["muted"], 400, MONO))
+    s.append(flag_badge(x + w - 8, y - 9, len(ph["objectives"])))
+    s.append("</g>")
+    return "".join(s)
+
+
+def attack_path(data, page):
+    lab = data["lab"]
+    ph = phases(data, page)
+    lite = [m for m in data["machines"] if m["profile"] == "lite"]
+    extra = [m for m in data["machines"] if m["profile"] != "lite"]
+    flags = sum(len(p["objectives"]) for p in ph)
+    # The web part is played on the hosting node and its containers, the rest in the domain.
+    web = [p for p in ph if all(m["network"] in ("hosting", "dmz") for m in p["machines"])]
+    ad = [p for p in ph if p not in web]
+    if not web or not ad or ph != web + ad:
+        raise SystemExit("attack path: expected the web phases first and the domain phases after them")
+    def card_h(group):      # room for the tallest list of machines in the lane
+        return 58 + 21 * max(len(p["machines"]) for p in group) + 12
+
+    pad, gap = 16, 34
+    lx, W = 30, 1040
+    lw = W - 2 * lx
+    y1, ch1 = 112, max(card_h(web), 110)
+    h1 = 38 + ch1 + pad
+    y2, ch2 = y1 + h1 + 80, card_h(ad)
+    h2 = 38 + ch2 + pad
+    H = y2 + h2 + 70
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+         f'role="img" aria-labelledby="path-title path-desc">',
+         f'<title id="path-title">{esc(lab["name"])}: attack path</title>',
+         f'<desc id="path-desc">{len(ph)} phases and {flags} flags in one line: '
+         + "; ".join(f'phase {p["n"]}, {p["name"]}, on {", ".join(m["hostname"] for m in p["machines"])}' for p in ph)
+         + '.</desc>',
+         f'<rect width="{W}" height="{H}" rx="16" fill="{C["bg"]}"/>']
+
+    # Header
+    s.append(logo(30, 26, 42))
+    s.append(t(86, 48, "ATTACK PATH", 24, C["text"], 800, SANS, spacing=2.5))
+    s.append(t(86, 71, "One line, no shortcuts: every phase hands over what the next one needs.", 13, C["muted"]))
+    s.append(chips(W - 30, 30, [(str(len(ph)), "phases"), (str(len(lite)), "machines"), (str(flags), "flags")]))
+
+    # Lane 1: the web entry
+    s.append(box(lx, y1, lw, h1, "WEB · SHARED HOSTING", C["hosting"], sub="eJPT-style web entry"))
+    cy, ch = y1 + 38, ch1
+    start_w = 236
+    cw = (lw - 2 * pad - start_w - gap * len(web)) / len(web)
+    x = lx + pad
+    s.append(f'<g><rect x="{x}" y="{cy}" width="{start_w}" height="{ch}" rx="10" fill="{C["panel"]}" '
+             f'stroke="{C["edge"]}" stroke-width="1.4"/>')
+    s.append(t(x + 14, cy + 24, "START", 10.5, C["edge"], 700, SANS, spacing=1.5))
+    s.append(t(x + 14, cy + 46, "Your Kali, on the edge", 15, C["text"], 700, SANS))
+    s.append(t(x + 14, cy + 71, lab["entry"].split(" ")[0], 12, C["muted"], 400, MONO))
+    s.append(t(x + 14, cy + 92, "one IP, no host list, no credentials", 11.5, C["dim"]))
+    s.append("</g>")
+    x += start_w
+    mid = cy + ch / 2
+    for p in web:
+        s.append(arrow(x + 6, mid, x + gap - 6, mid))
+        x += gap
+        s.append(phase_card(p, round(x, 1), cy, round(cw, 1), ch))
+        x += cw
+
+    # The crossing into the domain
+    px = lx + pad + 84
+    s.append(arrow(px, y1 + h1 + 10, px, y2 - 20, C["accent"]))
+    s.append(t(px + 18, y1 + h1 + 32, "pivot through the hosting node", 12.5, C["text"], 700, SANS))
+    s.append(t(px + 18, y1 + h1 + 50, "with a single domain credential", 12, C["muted"]))
+
+    # Lane 2: the domain
+    s.append(box(lx, y2, lw, h2, f'ACTIVE DIRECTORY · {lab["domain"]}', C["ad"],
+                 sub="CRTP / CRTO-style tradecraft"))
+    cy, ch = y2 + 38, ch2
+    cw = (lw - 2 * pad - gap * (len(ad) - 1)) / len(ad)
+    x = lx + pad
+    mid = cy + ch / 2
+    for i, p in enumerate(ad):
+        if i:
+            s.append(arrow(x + 6, mid, x + gap - 6, mid))
+            x += gap
+        s.append(phase_card(p, round(x, 1), cy, round(cw, 1), ch))
+        x += cw
+
+    # Footer: legend and the extended profile
+    fy = y2 + h2 + 42
+    s.append(flag_badge(lx + 36, fy - 13, 2))
+    s.append(t(lx + 46, fy, "flags in the phase", 11.5, C["muted"]))
+    s.append(os_icon(lx + 176, fy - 12, "linux"))
+    s.append(t(lx + 198, fy, "Linux", 11.5, C["muted"]))
+    s.append(os_icon(lx + 250, fy - 12, "windows"))
+    s.append(t(lx + 272, fy, "Windows", 11.5, C["muted"]))
+    if extra:
+        more = sum(len(m["objectives"]) for m in extra)
+        note = (f'Extended profile: {more} more flags on {", ".join(m["hostname"] for m in extra)}, '
+                f'as bonus routes into the domain')
+        s.append(t(W - 30, fy, note, 11.5, C["dim"], 400, SANS, "end"))
+    s.append("</svg>")
+    return "\n".join(s) + "\n"
+
+
+# --- README banner (SVG) ------------------------------------------------------------
+
+def banner(data):
+    lab = data["lab"]
+    lite = [m for m in data["machines"] if m["profile"] == "lite"]
+    flags = sum(len(m["objectives"]) for m in lite)
+    lite_nets = [n for n in data["networks"] if n.get("profile", "lite") == "lite"]
+    W, H = 1280, 360
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+         f'role="img" aria-labelledby="banner-title banner-desc">',
+         f'<title id="banner-title">{esc(lab["name"])}</title>',
+         f'<desc id="banner-desc">{esc(lab["name"])}: a web and Active Directory pentesting ProLab. '
+         f'{len(lite)} machines, {flags} flags, {len(lite_nets)} networks, one Active Directory domain.</desc>',
+         '<defs>'
+         f'<linearGradient id="bn-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{C["bg"]}"/>'
+         '<stop offset="1" stop-color="#1b1535"/></linearGradient>'
+         '<radialGradient id="bn-glow" cx="0.82" cy="0.4" r="0.55"><stop offset="0" stop-color="#6d41ba" '
+         'stop-opacity="0.38"/><stop offset="1" stop-color="#6d41ba" stop-opacity="0"/></radialGradient>'
+         '</defs>',
+         f'<rect width="{W}" height="{H}" rx="20" fill="url(#bn-bg)"/>',
+         f'<rect width="{W}" height="{H}" rx="20" fill="url(#bn-glow)"/>']
+
+    # The path of the lab, as a quiet drawing on the right: edge, hosting node, domain.
+    hops = [("KALI", "linux", C["edge"]), ("WEB01", "linux", C["hosting"]), ("FS01", "windows", C["ad"]),
+            ("WS01", "windows", C["ad"]), ("DC01", "windows", C["accent"])]
+    by = {m["hostname"]: m for m in data["machines"]}
+    for name, _, _ in hops[1:]:
+        if name not in by:
+            raise SystemExit(f"banner: {name} is not in the roster")
+    pts = [(812, 258), (906, 196), (1006, 240), (1104, 150), (1196, 96)]
+    d = "M" + " L".join(f"{x} {y}" for x, y in pts)
+    s.append(f'<path d="{d}" fill="none" stroke="{C["accent"]}" stroke-opacity="0.55" stroke-width="2" '
+             f'stroke-dasharray="2 7" stroke-linecap="round"/>')
+    for (x, y), (name, os_, color) in zip(pts, hops):
+        last = name == hops[-1][0]
+        r = 25 if last else 20
+        s.append(f'<circle cx="{x}" cy="{y}" r="{r}" fill="#161827" stroke="{color}" stroke-width="{2.2 if last else 1.6}"/>')
+        s.append(os_icon(x - 7, y - 7, os_))
+        s.append(t(x, y + r + 18, name, 12, C["text"] if last else C["muted"], 700 if last else 400, MONO, "middle"))
+    s.append(flag_badge(pts[-1][0] + 44, pts[-1][1] - 40, flags))
+
+    # Name and pitch
+    s.append(logo(64, 62, 84))
+    s.append(t(176, 122, lab["name"].upper(), 64, C["text"], 800, SANS, spacing=7))
+    s.append(t(66, 196, "A web and Active Directory pentesting ProLab", 27, C["text"], 600, SANS))
+    s.append(t(66, 230, "you build on your own PC with one command.", 27, C["text"], 600, SANS))
+    s.append(t(66, 266, lab["tagline"], 16, C["muted"]))
+    stats = [(str(len(lite)), "machines"), (str(flags), "flags"), (str(len(lite_nets)), "networks"), ("1", "AD domain")]
+    x = 64
+    for value, label in stats:
+        w = 26 + len(value) * 11 + len(label) * 7.2
+        s.append(f'<rect x="{x}" y="292" width="{w:.1f}" height="34" rx="17" fill="{C["panel2"]}" stroke="{C["line"]}"/>')
+        s.append(t(x + 14, 315, value, 16, C["accent"], 800, SANS))
+        s.append(t(x + 20 + len(value) * 11, 314, label, 12, C["muted"]))
+        x += w + 10
     s.append("</svg>")
     return "\n".join(s) + "\n"
 
@@ -386,6 +612,8 @@ def main():
         return 1
     outputs = {
         MAP: network_map(data),
+        PATH: attack_path(data, page),
+        BANNER: banner(data),
         SCOREBOARD: scoreboard(data, page),
         README: readme(data, README.read_text()),
     }

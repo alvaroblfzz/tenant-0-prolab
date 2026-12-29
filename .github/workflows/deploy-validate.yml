@@ -22,7 +22,7 @@ on:
       - "web/**"
       - "scoreboard/web/**"
       - "README.md"
-      - "docs/img/network-map.svg"
+      - "docs/img/*.svg"
       - ".github/workflows/deploy-validate.yml"
   pull_request:
     paths:
@@ -41,7 +41,7 @@ on:
       - "web/**"
       - "scoreboard/web/**"
       - "README.md"
-      - "docs/img/network-map.svg"
+      - "docs/img/*.svg"
   workflow_dispatch:
 
 jobs:

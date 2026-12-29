@@ -43,12 +43,25 @@ the **same** `ctf_flags` dict to every host. Each scenario role then places its
 own flag from `ctf_flags`; the resolved list is written for the organizer only to
 `soluciones/flags.txt` (git-ignored).
 
-Facts live only within one `ansible-playbook` run, so flag generation and the
-pieces that consume flags must be in the same run. `site.yml` imports both
-`deploy.yml` and `vulns.yml`, each of which has a `flags` play — so the role now
-**reuses** an already-generated set within a run (guard: `_flags_already`,
-computed before the loop). Standalone `deploy.yml` / `vulns.yml` still generate
-their own set. For local testing without VMs, `tools/gen-flags.sh` is the
+```mermaid
+flowchart LR
+  F["<b>flags role</b><br/>one random set per lab,<br/>kept in .vagrant/ptl/flags.json"]
+  F --> W["<b>WEB01</b><br/>containers: environment<br/>variables and templates"]
+  F --> A["<b>DC01, FS01, WS01</b><br/>scenario roles: files,<br/>shares, secrets"]
+  F --> S["<b>Scoreboard on GW01</b><br/>its key, never served:<br/>checks what players submit"]
+  F --> O["<b>soluciones/flags.txt</b><br/>organizer only, git-ignored"]
+```
+
+The set is also saved to `.vagrant/ptl/flags.json`, next to the lab's passwords, and
+every later run loads it from there. So a play applied on its own (`--limit gw01`, a
+standalone `deploy.yml` or `vulns.yml`) plants the same flags the rest of the lab
+already has. A flag that is missing from the file (a lab that goes from lite to
+extended) is generated and added; the ones that exist never change. `lab destroy`
+deletes the file, so the next lab gets a new set.
+
+Within one run, `site.yml` imports both `deploy.yml` and `vulns.yml`, each with its own
+`flags` play, and the second one reuses the set of the first (guard: `_flags_already`,
+computed before the loop). For local testing without VMs, `tools/gen-flags.sh` is the
 standalone twin: it writes `web/.env` + `scoreboard/flags.json` from one set.
 
 ## Flag matrix (objective → where it lives → how it's injected)

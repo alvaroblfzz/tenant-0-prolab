@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Troubleshooting (read this first)
+    url: https://github.com/apascual-sec/tenant-0-prolab/blob/main/docs/getting-started.md#9-if-something-fails
+    about: The failures seen so far, with their cause and their fix. `lab diagnose <log>` explains most of them.
+  - name: Guía en español
+    url: https://github.com/apascual-sec/tenant-0-prolab/blob/main/docs/getting-started.es.md
+    about: La guía completa en español, con su tabla de problemas y soluciones.

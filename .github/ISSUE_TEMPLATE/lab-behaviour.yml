@@ -1,0 +1,44 @@
+name: Something in the lab does not behave as designed
+description: A site, a service or an objective that does not work on a lab that built without errors.
+title: "Lab: "
+labels: ["lab"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please keep solutions and flags out of the title. If the report needs the details of a step, put them inside a collapsed block:
+
+        ```
+        <details><summary>Spoiler</summary>
+
+        ...the details...
+
+        </details>
+        ```
+  - type: input
+    id: objective
+    attributes:
+      label: Objective
+      description: Its number on the scoreboard, or the machine it is on.
+      placeholder: "#07"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you expected and what you got
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: Output of `lab verify`
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: How the lab was built
+      description: Hypervisor, profile, and whether it is a fresh build, a restart or a re-provisioned lab.
+      placeholder: VMware Workstation 26, lite, restarted after a fresh build

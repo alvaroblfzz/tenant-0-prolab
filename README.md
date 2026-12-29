@@ -1,7 +1,28 @@
-# Tenant 0 — a web and Active Directory pentesting ProLab
+<h1 align="center">
+  <img src="docs/img/banner.svg" alt="Tenant 0: a web and Active Directory pentesting ProLab you build on your own PC with one command" width="100%">
+</h1>
 
-[![deploy-validate](https://github.com/apascual-sec/tenant-0-prolab/actions/workflows/deploy-validate.yml/badge.svg)](https://github.com/apascual-sec/tenant-0-prolab/actions/workflows/deploy-validate.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://github.com/apascual-sec/tenant-0-prolab/actions/workflows/deploy-validate.yml"><img alt="deploy-validate" src="https://github.com/apascual-sec/tenant-0-prolab/actions/workflows/deploy-validate.yml/badge.svg"></a>
+  <a href="https://github.com/apascual-sec/tenant-0-prolab/actions/workflows/vmware-windows.yml"><img alt="vmware-windows" src="https://github.com/apascual-sec/tenant-0-prolab/actions/workflows/vmware-windows.yml/badge.svg"></a>
+  <img alt="Host: Windows, Linux or macOS on Intel" src="https://img.shields.io/badge/host-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS%20(Intel)-4ea1ff">
+  <img alt="Hypervisor: VirtualBox or VMware Workstation" src="https://img.shields.io/badge/hypervisor-VirtualBox%20%C2%B7%20VMware-f5b94a">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+</p>
+
+<p align="center">
+  <b><a href="#quick-start">Quick start</a></b> ·
+  <a href="#the-lab">The lab</a> ·
+  <a href="#attack-path">Attack path</a> ·
+  <a href="#network-map">Network map</a> ·
+  <a href="#requirements">Requirements</a> ·
+  <a href="#how-it-is-built">How it is built</a> ·
+  <a href="#how-it-is-tested">How it is tested</a> ·
+  <a href="#status">Status</a>
+  <br>
+  <a href="docs/getting-started.md">Full guide</a> ·
+  <a href="docs/getting-started.es.md">Guía en español</a>
+</p>
 
 **Tenant 0** is a self-contained, downloadable **pentesting lab** played like a
 ProLab. One command builds a small company network on your own PC: a
@@ -11,15 +32,27 @@ behind it. You attack it from your own Kali, from a single IP address on the
 internet side all the way to the domain, and every flag is **random per
 deployment**.
 
-![The provider's public site, the first thing you reach from the edge](docs/img/site-tenant0.jpg)
+- **One line, no shortcuts.** 13 flags on 8 machines, from a web foothold on the
+  shared-hosting node to full control of a Windows Server 2025 domain. Each step
+  hands over exactly what the next one needs.
+- **One command to build it.** Vagrant creates the VMs and Ansible configures them
+  from inside the lab, so your computer only needs a hypervisor and Vagrant. On
+  Windows it is a double-click.
+- **Different every time.** The flags and every password are generated per lab, and
+  the default logins of the VM images are closed, so the chain has to be walked.
+- **Shown to work.** Built from scratch on VirtualBox and on VMware Workstation, and
+  played from the first scan to the last flag from a Kali. [Status](#status) says
+  what has been proven and how.
 
-> ⚠️ **Educational project, vulnerable by design.** Everything runs in isolated
+> [!WARNING]
+> **Educational project, vulnerable by design.** Everything runs in isolated
 > internal virtual networks (no bridged adapters). Never expose these VMs to a
-> real network.
+> real network, and use what you learn here only on systems you own or are
+> authorised to test.
 
 | | Lite (default) | Extended (`PROFILE=extended`) |
 |---|---|---|
-| State | built and verified live ([Status](#status)) | experimental: not built live yet |
+| State | built and played live ([Status](#status)) | experimental: not built live yet |
 | Machines to own | 8 | 11 |
 | Flags | 13 | 17 |
 | Virtual machines | 5 | 9 |
@@ -29,19 +62,80 @@ deployment**.
 | Build time | 1–3 h the first time, hands-off | longer (four more Windows VMs) |
 | Entry point | `10.50.0.1` | `10.50.0.1` |
 
-**Contents:**
-[The lab](#the-lab) ·
-[Network map](#network-map) ·
-[Machines and software](#machines-and-software) ·
-[Attack path](#attack-path) ·
-[Requirements](#requirements) ·
-[Install and run](#install-and-run) ·
-[How it is built](#how-it-is-built) ·
-[Repository layout](#repository-layout) ·
-[Documentation](#documentation) ·
-[Status](#status)
+## Quick start
 
----
+You need a 64-bit Intel or AMD computer with **22 GB of RAM** and about **105 GB of
+free disk** ([requirements](#requirements)). `lab check` measures yours before
+anything is created.
+
+```mermaid
+flowchart LR
+  A["<b>1 · Get it</b><br/>download the ZIP<br/>or git clone"] --> B["<b>2 · Build it</b><br/>one command,<br/>1 to 3 hours,<br/>hands-off"]
+  B --> C["<b>3 · Plug in your Kali</b><br/>into the edge network,<br/>no Internet there"]
+  C --> D["<b>4 · Play</b><br/>scan the one IP,<br/>flags go to<br/>the scoreboard"]
+```
+
+**1. Get it.** Download the repository (**Code → Download ZIP**) and unzip it to a
+short path such as `C:\tenant0`, or `git clone` it.
+
+**2. Build it.** The installer adds what is missing, checks your computer, builds the
+lab, verifies it and shows how to play.
+
+| Your computer | On VirtualBox (default) | On VMware Workstation Pro |
+|---|---|---|
+| **Windows 10 / 11** | double-click **`INSTALL.cmd`** | install VMware, then double-click **`INSTALL-VMWARE.cmd`** |
+| **Linux** | `./lab.sh install` | `./lab.sh install vmware` |
+| **macOS on Intel** | `./lab.sh install` | not available |
+
+If a step fails it says why. Run the same command again and it carries on from where
+it stopped.
+
+**3. Plug in your Kali.** The lab ships no attacker machine: you bring your own Kali
+VM. With it powered off:
+
+```bash
+lab kali "Kali Linux"   # plug your Kali VM into the lab's edge network
+lab info                # the URLs, the address for your Kali and how to start
+lab snapshot            # save the clean state before you start
+```
+
+`lab` is `.\lab.cmd` on Windows and `./lab.sh` on Linux and macOS.
+
+**4. Play.** Give your Kali an address on the edge network and scan the one IP you are
+given:
+
+```bash
+sudo nmcli con add type ethernet ifname eth0 con-name ptl ipv4.method manual \
+  ipv4.addresses 10.50.0.100/24 ipv4.gateway 10.50.0.1
+sudo nmcli con up ptl
+nmap 10.50.0.1
+```
+
+Submit each flag on the scoreboard, at `http://10.50.0.1:8090/` from Kali or
+`http://127.0.0.1:8090/` from your computer.
+
+<p align="center">
+  <img src="docs/img/scoreboard.jpg" alt="The scoreboard: every machine by hostname and the objectives, phase by phase" width="760">
+</p>
+
+Every command of the wrapper:
+
+| Command | What it does |
+|---|---|
+| `lab install` | Everything the first time: setup, check, up, verify |
+| `lab setup` / `lab check` | Install VirtualBox + Vagrant (`lab setup vmware`: Vagrant's VMware support) / check this computer (changes nothing) |
+| `lab up` / `lab provision` | Create and configure the lab (run it again after a failure and it carries on) / re-run the configuration (safe to repeat) |
+| `lab verify` | Check every layer (firewall, domain, shares, web, flags) and say how to fix what fails |
+| `lab kali "<VM>"` / `lab info` | Plug your Kali VM into the lab / addresses and how to start |
+| `lab snapshot` / `lab reset` | Save the clean state / go back to it |
+| `lab stop` / `lab start` / `lab status` | Power off / on (keeps everything) / what is running |
+| `lab diagnose <log>` | Explain a failed build from its log |
+| `lab destroy` | Delete the lab VMs (asks first) |
+
+Without the wrapper, `vagrant up` builds the lite lab and `PROFILE=extended vagrant up`
+the extended one. The full guide, with troubleshooting and a FAQ:
+**[docs/getting-started.md](docs/getting-started.md)** ·
+**[en español](docs/getting-started.es.md)**.
 
 ## The lab
 
@@ -70,6 +164,8 @@ The target's internal systems still carry the provider's old name, PurpleLab
 The provider's site and its three clients' are built for the lab and served
 entirely from it: no CDN, no request leaves the lab.
 
+![The provider's public site, the first thing you reach from the edge](docs/img/site-tenant0.jpg)
+
 | KronoCapital, the bank | Medisync, the health insurer | AetherIndustrial, the industrial client |
 |---|---|---|
 | ![KronoCapital's public site](docs/img/site-kronocapital.jpg) | ![Medisync's public site](docs/img/site-medisync.jpg) | ![AetherIndustrial's public site](docs/img/site-aether.jpg) |
@@ -77,54 +173,36 @@ entirely from it: no CDN, no request leaves the lab.
 A short presentation of the lab, for sharing: [Tenant 0 overview (PDF)](docs/Tenant-0-ProLab-Overview.pdf).
 It outlines the whole attack chain, so skip it if you are going to play.
 
+## Attack path
+
+Tenant 0 is **one line with no shortcuts**: from a single edge IP to full control
+of the Active Directory domain. You find the hosts, the services and the route
+yourself — nothing here hands you a target list or a next step. The drawing shows
+only what the scoreboard shows from the start: the seven phases and the machines
+each one is played on.
+
+![Tenant 0 attack path: seven phases, from the edge through the shared-hosting node into the Active Directory domain](docs/img/attack-path.svg)
+
+- **Lite:** 8 machines, 13 flags. It opens with a web entry on the shared-hosting
+  node, crosses into the provider's Active Directory domain, and ends in domain
+  compromise and persistence.
+- **Extended** (`PROFILE=extended`): 3 more machines and 4 more flags — bonus routes
+  into the domain through delegation, backup rights, a certificate service and a
+  SQL server. Experimental: see [Status](#status).
+- **Skills:** an eJPT-style web entry escalating into CRTP/CRTO-style Active
+  Directory tradecraft, every technique mapped to **MITRE ATT&CK** with its
+  mitigation for the report.
+
+The full walkthrough — every objective, its technique, its ATT&CK mapping and its
+mitigation — is organizer material and lives in
+[docs/scenarios.md](docs/scenarios.md) (it spoils the lab).
+
 ## Network map
 
+Every machine of the lab, by network. A dashed outline marks the machines of the
+extended profile, and a purple badge the flags on each one.
+
 ![Tenant 0 network map: every machine of the lab, by network](docs/img/network-map.svg)
-
-The same topology with the software each machine runs (dashed = extended profile
-only):
-
-```mermaid
-flowchart LR
-  KALI["Your Kali<br/>(you bring it)"]
-  GW["GW01 · Ubuntu 24.04<br/>10.50.0.1 — the one IP you are given<br/>nftables firewall · Ansible<br/>scoreboard"]
-  KALI -- "EDGE — only :80 and :3000 are forwarded" --> GW
-
-  subgraph DMZ["DMZ"]
-    subgraph WEB01["WEB01 · Ubuntu 24.04 + Docker"]
-      direction TB
-      PROXY["PL-PROXY01 · nginx :80"]
-      DASH["KC-DASH01 · Grafana :3000"]
-      SITES["KC-WWW01 · PL-WWW01<br/>MS-PORTAL01 · AE-OPS01<br/>PHP 8.2 + Apache"]
-      DB["MS-DB01 · MariaDB 11"]
-      CRON["root cron: tenant backup<br/>smbclient to the file server"]
-    end
-  end
-
-  subgraph SERVERS["SERVERS"]
-    DC01["DC01<br/>Windows Server 2025<br/>AD DS + DNS"]
-    FS01["FS01<br/>Windows Server 2025<br/>SMB file server"]
-    DC02["DC02<br/>Windows Server<br/>AD DS + AD CS"]
-    MSSQL["MSSQL01<br/>Windows Server<br/>SQL Server Express"]
-  end
-
-  subgraph USERS["USERS"]
-    WS01["WS01<br/>Windows 10<br/>domain workstation"]
-    WS02["WS02<br/>Windows 10<br/>domain workstation"]
-  end
-
-  subgraph STORAGE["STORAGE"]
-    BKP["BKP01<br/>Windows Server<br/>backup server"]
-  end
-
-  GW --> DMZ
-  GW --> SERVERS
-  GW --> USERS
-  GW -.-> STORAGE
-
-  classDef ext stroke-dasharray: 5 5
-  class DC02,MSSQL,WS02,BKP ext
-```
 
 ## Machines and software
 
@@ -146,11 +224,14 @@ flowchart LR
 | `MSSQL01` *(extended)* | Windows | SERVERS | Database server | Windows Server + SQL Server Express | 1 |
 <!-- prolab:machines-table:end -->
 
-The machine list, the map and the scoreboard's machines are generated from one
-file, [tools/prolab/machines.yml](tools/prolab/machines.yml), by
+The machine list, the two drawings above and the scoreboard's machines are generated
+from one file, [tools/prolab/machines.yml](tools/prolab/machines.yml), by
 `python3 tools/prolab/build.py`; CI fails if they drift apart.
 
-### The virtual machines (what Vagrant creates)
+<details>
+<summary><b>The virtual machines</b> (what Vagrant creates) and the software on each</summary>
+
+<br>
 
 | VM | Profile | OS (Vagrant box) | Software it runs | Network | RAM |
 |---|---|---|---|---|---|
@@ -168,7 +249,12 @@ Lite adds up to about **17 GB of RAM** for the VMs; the extended profile to abou
 **33 GB**. The Windows VMs use Microsoft's **evaluation** images, downloaded by
 Vagrant on your machine: nothing licensed is redistributed.
 
-The containers inside WEB01 (`web/docker-compose.yml`):
+</details>
+
+<details>
+<summary><b>The containers inside WEB01</b> (<code>web/docker-compose.yml</code>)</summary>
+
+<br>
 
 | Container (hostname) | Image | Role | Reached from the edge |
 |---|---|---|---|
@@ -180,25 +266,7 @@ The containers inside WEB01 (`web/docker-compose.yml`):
 | `aether` (`AE-OPS01`) | `php:8.2-apache` | AetherIndustrial operations console | via the proxy |
 | `health-db` (`MS-DB01`) | `mariadb:11` | Medisync's database | no (internal Docker network) |
 
-## Attack path
-
-Tenant 0 is **one line with no shortcuts**: from a single edge IP to full control
-of the Active Directory domain. You find the hosts, the services and the route
-yourself — nothing here hands you a target list or a next step.
-
-- **Lite:** 8 machines, 13 flags. It opens with a web entry on the shared-hosting
-  node, crosses into the provider's Active Directory domain, and ends in domain
-  compromise and persistence.
-- **Extended** (`PROFILE=extended`): 3 more machines and 4 more flags — bonus routes
-  into the domain through delegation, backup rights, a certificate service and a
-  SQL server. Experimental: see [Status](#status).
-- **Skills:** an eJPT-style web entry escalating into CRTP/CRTO-style Active
-  Directory tradecraft, every technique mapped to **MITRE ATT&CK** with its
-  mitigation for the report.
-
-The full walkthrough — every objective, its technique, its ATT&CK mapping and its
-mitigation — is organizer material and lives in
-[docs/scenarios.md](docs/scenarios.md) (it spoils the lab).
+</details>
 
 ## Requirements
 
@@ -207,8 +275,8 @@ mitigation — is organizer material and lives in
 | Case | Supported | What you need to install | Notes |
 |---|---|---|---|
 | **Windows 10 / 11** (x86-64) | ✅ tested live | **VirtualBox 7.x** and **Vagrant 2.4+**. `INSTALL.cmd` installs both with `winget` | No WSL needed. If Hyper-V, WSL2, Docker Desktop or Memory Integrity (VBS) are on, VirtualBox runs in compatibility mode: the lab detects it and adapts (1 vCPU per VM, longer boot timeouts), it just builds slower |
-| **Linux** (x86-64) | ✅ | **VirtualBox 7.x** and **Vagrant 2.4+**. On Ubuntu/Debian `./lab.sh setup` installs both; on other distributions install them with your package manager | With Secure Boot on, VirtualBox's kernel modules must be signed (the setup script tells you) |
-| **macOS on Intel** | ✅ | **VirtualBox 7.x** and **Vagrant 2.4+**. `./lab.sh setup` installs both with Homebrew | |
+| **Linux** (x86-64) | ✅ `lab.sh` tested in CI, lab not built live yet | **VirtualBox 7.x** and **Vagrant 2.4+**. On Ubuntu/Debian `./lab.sh setup` installs both; on other distributions install them with your package manager | With Secure Boot on, VirtualBox's kernel modules must be signed (the setup script tells you) |
+| **macOS on Intel** | ✅ `lab.sh` tested in CI, lab not built live yet | **VirtualBox 7.x** and **Vagrant 2.4+**. `./lab.sh setup` installs both with Homebrew | |
 | **macOS on Apple Silicon (M1–M4)** | ❌ | | The Windows VMs need an x86-64 CPU |
 
 **VMware instead of VirtualBox:** on Windows and Linux the lab can also run on
@@ -249,80 +317,22 @@ a domain built today: the domain controller requires LDAP signing and Kerberos s
 tickets come back AES-encrypted, which older tools and older habits don't expect. The
 [guide](docs/getting-started.md#7-play) says which tools cope.
 
-## Install and run
-
-### Windows
-
-1. Download the repository (**Code → Download ZIP**) and unzip it, e.g. to
-   `C:\tenant0` (or `git clone` it).
-2. Double-click **`INSTALL.cmd`**. It installs VirtualBox and Vagrant if they are
-   missing (Windows asks for administrator rights), checks your PC, builds the lab
-   (1–3 h the first time, hands-off), verifies it and shows how to play.
-
-To build it on **VMware Workstation Pro**, install VMware first and double-click
-**`INSTALL-VMWARE.cmd`** instead.
-
-### Linux and macOS (Intel)
-
-```bash
-git clone https://github.com/apascual-sec/tenant-0-prolab.git
-cd tenant-0-prolab
-./lab.sh install      # VirtualBox + Vagrant if missing, then check + up + verify
-./lab.sh install vmware   # the same on VMware Workstation Pro (Linux only)
-```
-
-### Manual (any OS, no scripts)
-
-```bash
-vagrant up                      # the whole lite lab
-PROFILE=extended vagrant up     # or the extended profile (experimental)
-```
-
-### Then play
-
-```bash
-./lab.sh kali "Kali Linux"   # (powered off) plug your Kali into the edge network
-./lab.sh info                # URLs, your Kali's IP, how to start
-./lab.sh snapshot            # save the clean state before you start
-```
-
-On Kali: `sudo nmcli con add type ethernet ifname eth0 con-name ptl ipv4.method manual
-ipv4.addresses 10.50.0.100/24 ipv4.gateway 10.50.0.1 && sudo nmcli con up ptl`, then
-start with `nmap 10.50.0.1`. Submit flags on the scoreboard at
-`http://10.50.0.1:8090/` (from Kali) or `http://127.0.0.1:8090/` (from your computer).
-
-![The scoreboard: every machine by hostname and the objectives, phase by phase](docs/img/scoreboard.jpg)
-
-On Windows use the same commands with `.\lab.ps1` (or `lab.cmd`) instead of
-`./lab.sh`.
-
-| Command | What it does |
-|---|---|
-| `lab install` | Everything the first time: setup, check, up, verify |
-| `lab setup` / `lab check` | Install VirtualBox + Vagrant (`lab setup vmware`: Vagrant's VMware support) / check this computer (changes nothing) |
-| `lab up` / `lab provision` | Create and configure the lab (run it again after a failure and it carries on) / re-run the configuration (safe to repeat) |
-| `lab verify` | Check every layer (firewall, domain, shares, web, flags) and say how to fix what fails |
-| `lab snapshot` / `lab reset` | Save the clean state / go back to it |
-| `lab stop` / `lab start` / `lab status` | Power off / on (keeps everything) / what is running |
-| `lab destroy` | Delete the lab VMs (asks first) |
-
-Full guide with troubleshooting and FAQ:
-**[docs/getting-started.md](docs/getting-started.md)** ·
-**[en español](docs/getting-started.es.md)**.
-
 ## How it is built
 
 Everything is **infrastructure as code**: a fresh `vagrant up` builds the same lab
 on any supported computer, with new random flags and passwords.
 
 ```mermaid
-flowchart LR
-  H["Your computer<br/>VirtualBox or VMware<br/>+ Vagrant"] --> V["vagrant up<br/>creates the VMs from<br/>Ubuntu and Microsoft<br/>evaluation boxes"]
-  V --> G["GW01 boots last and<br/>becomes the Ansible<br/>controller"]
-  G --> S["site.yml<br/>firewall and routing<br/>AD forest, OUs, users<br/>domain joins, web stack"]
-  S --> X["vulns.yml<br/>the weaknesses and<br/>random flags"]
-  X --> M["hardening<br/>closes the Vagrant<br/>logins and rotates<br/>admin passwords"]
-  M --> C["lab verify"]
+flowchart TB
+  subgraph HOST["On your computer"]
+    direction LR
+    H["<b>lab install</b><br/>VirtualBox or VMware,<br/>and Vagrant"] --> V["<b>vagrant up</b><br/>fetches three images,<br/>creates the VMs and<br/>their networks"]
+  end
+  subgraph LAB["Inside the lab, from GW01"]
+    direction LR
+    S["<b>site.yml</b><br/>firewall and routing,<br/>AD forest and objects,<br/>domain joins, web stack"] --> X["<b>vulns.yml</b><br/>one role per weakness,<br/>the flags of this lab"] --> M["<b>hardening</b><br/>closes the image logins,<br/>rotates admin passwords"] --> C["<b>lab verify</b><br/>checks every layer"]
+  end
+  HOST -- "GW01 boots last and runs Ansible for the whole lab" --> LAB
 ```
 
 - **Vagrant** ([Vagrantfile](Vagrantfile)) creates the VMs, the internal networks and
@@ -340,25 +350,75 @@ flowchart LR
   are rotated to random passwords at the end of the run and Linux SSH accepts keys
   only, so the box defaults (`vagrant/vagrant`) are not a shortcut. The resolved
   flags are written only to `soluciones/flags.txt` (git-ignored, organizer only).
-- **CI** ([.github/workflows](.github/workflows)) checks on every push: the Ansible
-  syntax, that the pinned Ansible has every module and option the playbooks use,
-  the deploy's static invariants (`tools/validate-deploy.py`: firewall,
-  published ports, vhosts, and that no page of a site gives the game away), that
-  the machine list, map and scoreboard agree (`tools/prolab/build.py --check`), the
-  wrapper scripts and the Packer template. A second workflow, run on demand, boots
-  GW01 and WEB01 for real on a GitHub runner, runs the lab's playbook on them and
-  checks the sites and the scoreboard, also after a reboot. A third runs on Windows:
-  `lab.ps1` under Windows PowerShell 5.1, and the VMware option against Vagrant's
-  real VMware utility.
 - **Why a repository and not OVAs:** random flags per build, no redistribution of
   Windows images, and a small, versioned download. A Packer skeleton for prebuilt
   images is in [packer/](packer/README.md) if a platform requires them.
+
+## How it is tested
+
+A lab that takes hours to build cannot be tested by building it on every change, so
+each layer is tested as close to the real thing as it can be:
+
+```mermaid
+flowchart LR
+  A["<b>Static checks</b><br/>the deployment's rules,<br/>Ansible, the roster"] --> B["<b>Tests without VMs</b><br/>wrappers, retries,<br/>flags, routes"]
+  B --> C["<b>Real VMs in CI</b><br/>GW01 and WEB01,<br/>built and restarted"]
+  C --> D["<b>Live builds</b><br/>the whole lab on real<br/>PCs, played from a Kali"]
+```
+
+| Layer | What it proves | Where it runs |
+|---|---|---|
+| **Static checks** | More than a hundred rules of the deployment (`tools/validate-deploy.py`: firewall, published ports, vhosts, and that no page of a site gives the game away), the Ansible syntax, that the pinned Ansible has every module and option the playbooks use, and that the machine list, the drawings and the scoreboard agree | [deploy-validate](.github/workflows/deploy-validate.yml), on every change |
+| **Tests without VMs** | The wrappers and their retry layer (bash, and Windows PowerShell 5.1 on a Windows runner), the VMware option against Vagrant's real VMware utility, that every image is fetched before the first VM, that no port of the lab is opened beyond `127.0.0.1`, that the flags stay the same between runs, and that WEB01 keeps its routes across a restart, in a container with a real systemd | [deploy-validate](.github/workflows/deploy-validate.yml) and [vmware-windows](.github/workflows/vmware-windows.yml) |
+| **Real VMs in CI** | GW01 and WEB01 are booted on a GitHub runner, configured with the lab's own playbook, restarted, and checked from the players' network: the sites and the scoreboard answer | [linux-vms](.github/workflows/linux-vms.yml), on demand |
+| **Live builds** | The whole lite lab built from scratch on real PCs, on VirtualBox and on VMware Workstation, `lab verify` green, and the 13 objectives played in order from a Kali | by hand: see [Status](#status) |
+
+<details>
+<summary><b>What <code>lab verify</code> prints on a healthy lab</b> (the VMware build of 29 December 2026: 26 checks)</summary>
+
+```
+== Checking every layer ==
+  ✔ dc01 reachable from the controller
+  ✔ fs01 reachable from the controller
+  ✔ gw01 reachable from the controller
+  ✔ web01 reachable from the controller
+  ✔ ws01 reachable from the controller
+  ✔ GW01 firewall (nftables) loaded
+  ✔ Scoreboard running on GW01
+  ✔ Scoreboard can read this deployment's flag key (as www-data)
+  ✔ Web containers on WEB01: 7 up (expected 7)
+  ✔ WEB01 answers by name, and the bare IP redirects
+  ✔ WEB01 routes the lab networks through GW01
+  ✔ WEB01 answers the players' network (10.50.0.0/24)
+  ✔ Foothold flag (obj-03) well formed in the Aether container
+  ✔ Repo/flags NOT shared into WEB01
+  ✔ SSH password logins disabled on the Linux VMs
+  ✔ Windows VMs refuse the factory password 'vagrant'
+  ✔ Windows members do not share the domain management password
+  ✔ VMs isolated from each other on VMware's NAT network
+  ✔ Domain corp.purplelab.internal on DC01
+  ✔ Domain controller named DC01
+  ✔ WS01 joined to the domain
+  ✔ Domain DNS answers only the lab IP (10.10.10.10)
+  ✔ FS01 joined to the domain
+  ✔ FS01 shares Deploy and HostingBackups published
+  ✔ WEB01 tenant backup job scheduled (root cron)
+  ✔ WEB01 backup job reaches FS01 as svc-webbackup
+
+  ✔ Everything works. Next: lab info
+```
+
+</details>
+
+What broke in the live runs, and why, is written down in
+[docs/lessons-learned.md](docs/lessons-learned.md).
 
 ## Repository layout
 
 ```
 .
-├── INSTALL.cmd, lab.cmd, lab.ps1, lab.sh   # one entry point: install, up, verify, reset...
+├── INSTALL.cmd                 # Windows: double-click to install (INSTALL-VMWARE.cmd: on VMware)
+├── lab.cmd, lab.ps1, lab.sh    # one entry point: install, up, verify, reset...
 ├── Vagrantfile                 # the VMs, networks and profiles (lite / extended)
 ├── ansible.cfg
 ├── ansible/
@@ -369,9 +429,11 @@ flowchart LR
 │   └── vars/                   # the fictional company: OUs, users, groups, service accounts
 ├── web/                        # WEB01's containers: the client sites, the provider's site, proxy, DB
 ├── scoreboard/                 # flag scoreboard (runs on GW01)
-├── tools/                      # setup and verify scripts, ProLab generator (machines.yml -> map)
+├── tools/                      # setup and verify scripts, tests, and the generator of the
+│                               #   map, the attack path and the scoreboard's machine list
 ├── packer/                     # optional prebuilt-image skeleton
-└── docs/                       # guides, scenario design, runbook
+├── docs/                       # guides, scenario design, runbook
+└── .github/                    # CI workflows and issue templates
 ```
 
 ## Documentation
@@ -384,6 +446,7 @@ flowchart LR
 | [docs/integration.md](docs/integration.md) | Organizers (spoilers) | Flag matrix, credentials model, layers |
 | [docs/lessons-learned.md](docs/lessons-learned.md) | Everyone | What broke in the live runs and why |
 | [docs/Tenant-0-ProLab-Overview.pdf](docs/Tenant-0-ProLab-Overview.pdf) | Sharing (spoilers) | A short presentation of the lab: design, attack chain, delivery |
+| [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) | Contributors | How to report a problem, run the tests and send a change |
 
 ## Status
 
@@ -399,9 +462,17 @@ What has been proven, and how:
 | **Extended profile** | Experimental: its four extra machines have not been built live in the lab's current form, and BKP01 has no objective yet |
 | **Linux and macOS hosts** | `lab.sh` is tested in CI and the two Linux VMs are built on a Linux runner; the complete lab has not been built live on these hosts |
 
+## Contributing
+
+Something does not build? `lab diagnose <log>` explains most failures and the
+[troubleshooting table](docs/getting-started.md#9-if-something-fails) covers the
+rest. If neither helps, open an issue with the output of `lab check` and the log:
+[CONTRIBUTING.md](CONTRIBUTING.md) says what to include and how to send a change.
+Please keep solutions and flags out of issues and pull requests.
+
 ## Authors
 
-Aleix Pascual and Álvaro Berná.
+[Aleix Pascual](https://github.com/apascual-sec) and Álvaro Berná.
 
 ## License
 

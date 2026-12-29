@@ -1,0 +1,69 @@
+name: The lab does not build
+description: The install, `lab up` or `lab verify` stops or reports a failure.
+title: "Build: "
+labels: ["build"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `lab diagnose logs/<the log>` explains most failed builds, and running `lab up` again carries on from where it stopped.
+        Please do not paste `soluciones/flags.txt` or anything from `.vagrant/ptl/`: they are the flags and passwords of your lab.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command you ran, where it stopped and the last lines it printed.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - macOS on Intel
+    validations:
+      required: true
+  - type: dropdown
+    id: hypervisor
+    attributes:
+      label: Hypervisor
+      options:
+        - VirtualBox
+        - VMware Workstation Pro
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of the hypervisor and of Vagrant (`vagrant --version`).
+      placeholder: VirtualBox 7.1.4, Vagrant 2.4.9
+  - type: input
+    id: hardware
+    attributes:
+      label: RAM and free disk
+      placeholder: 32 GB of RAM, 180 GB free on an SSD
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of `lab check`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The log, or what `lab diagnose` said about it
+      description: The log of the run is in the `logs/` folder. You can attach the file.
+      render: text
+  - type: checkboxes
+    id: clean
+    attributes:
+      label: Before sending
+      options:
+        - label: There are no flags or passwords of my lab in what I pasted
+          required: true

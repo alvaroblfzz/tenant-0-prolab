@@ -194,7 +194,8 @@ Everything else in the lab is behind GW01 and only reachable after the WEB01 foo
 ```
 
 It checks: every VM reachable from the controller, GW01 nftables + scoreboard, the 7
-web containers, that WEB01 answers by name and the bare IP redirects, the foothold
+web containers, that WEB01 answers by name and the bare IP redirects, that WEB01 still
+has its routes through GW01 and answers the players' network, the foothold
 flag's format, that the repo is **not** shared into WEB01, the management logins are closed, the domain and the DC name (DC01), WS01's
 and FS01's membership, FS01's shares, that the domain DNS answers only
 `10.10.10.10`, and that WEB01's backup job reaches FS01.
@@ -218,6 +219,19 @@ after the promo — and every later DC play would fail to reconnect. This is han
 - `ansible/deploy/inventory/host_vars/dc01.yml` then reaches DC01 as **`Administrator` over
   NTLM**. A bare `Administrator` resolves to the **local** admin before the promo and
   the **domain** admin after it (same password), so one login survives the switch.
+
+```mermaid
+sequenceDiagram
+    participant A as Ansible on GW01
+    participant D as DC01
+    Note over D: a plain Windows Server:<br/>logons are checked against its local SAM
+    A->>D: prep play, as vagrant: enable the built-in<br/>Administrator with domain_admin_password
+    A->>D: dominio.yml, as Administrator (NTLM):<br/>promote to domain controller
+    D-->>D: reboot
+    Note over D: a domain controller: logons are checked<br/>against AD, the local vagrant account is gone
+    A->>D: every later play, as Administrator (NTLM): the same<br/>name is now the domain admin, with the same password
+    A->>D: mgmt_hardening, the last step: rotate it to<br/>the random lab management password
+```
 
 If the run fails around `ad-estructura.yml` with an auth/connection error on DC01,
 this is the spot. Checks:

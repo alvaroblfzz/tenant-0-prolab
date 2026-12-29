@@ -1,7 +1,9 @@
 # ProLab roster: every machine of the downloadable lab, its hostname, network and
 # the objectives (flags) that live on it. tools/prolab/build.py turns this into the
-# network map (docs/img/network-map.svg), the scoreboard's machine list and its
-# objective -> machine mapping, and the machines table in README.md.
+# network map (docs/img/network-map.svg), the attack path (docs/img/attack-path.svg,
+# with the phases the scoreboard page shows), the banner (docs/img/banner.svg), the
+# scoreboard's machine list and its objective -> machine mapping, and the machines
+# table in README.md.
 # Edit here, then run:  python3 tools/prolab/build.py   (CI runs it with --check).
 
 lab:

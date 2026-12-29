@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-labelledby="banner-title banner-desc">
+<title id="banner-title">Tenant 0</title>
+<desc id="banner-desc">Tenant 0: a web and Active Directory pentesting ProLab. 8 machines, 13 flags, 5 networks, one Active Directory domain.</desc>
+<defs><linearGradient id="bn-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#101119"/><stop offset="1" stop-color="#1b1535"/></linearGradient><radialGradient id="bn-glow" cx="0.82" cy="0.4" r="0.55"><stop offset="0" stop-color="#6d41ba" stop-opacity="0.38"/><stop offset="1" stop-color="#6d41ba" stop-opacity="0"/></radialGradient></defs>
+<rect width="1280" height="360" rx="20" fill="url(#bn-bg)"/>
+<rect width="1280" height="360" rx="20" fill="url(#bn-glow)"/>
+<path d="M812 258 L906 196 L1006 240 L1104 150 L1196 96" fill="none" stroke="#a98bf0" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round"/>
+<circle cx="812" cy="258" r="20" fill="#161827" stroke="#ff7a6b" stroke-width="1.6"/>
+<rect x="805" y="251" width="14" height="14" rx="3" fill="none" stroke="#f5b94a" stroke-width="1.4"/><path d="M808 255.5l2.6 2.5-2.6 2.5M812.5 261h3.5" fill="none" stroke="#f5b94a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="812" y="296" font-family="'JetBrains Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="12" font-weight="400" fill="#9aa0b8" text-anchor="middle">KALI</text>
+<circle cx="906" cy="196" r="20" fill="#161827" stroke="#3fd2c0" stroke-width="1.6"/>
+<rect x="899" y="189" width="14" height="14" rx="3" fill="none" stroke="#f5b94a" stroke-width="1.4"/><path d="M902 193.5l2.6 2.5-2.6 2.5M906.5 199h3.5" fill="none" stroke="#f5b94a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="906" y="234" font-family="'JetBrains Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="12" font-weight="400" fill="#9aa0b8" text-anchor="middle">WEB01</text>
+<circle cx="1006" cy="240" r="20" fill="#161827" stroke="#4ea1ff" stroke-width="1.6"/>
+<rect x="999" y="233" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/><rect x="999" y="240.5" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/><rect x="1006.5" y="233" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/><rect x="1006.5" y="240.5" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/>
+<text x="1006" y="278" font-family="'JetBrains Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="12" font-weight="400" fill="#9aa0b8" text-anchor="middle">FS01</text>
+<circle cx="1104" cy="150" r="20" fill="#161827" stroke="#4ea1ff" stroke-width="1.6"/>
+<rect x="1097" y="143" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/><rect x="1097" y="150.5" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/><rect x="1104.5" y="143" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/><rect x="1104.5" y="150.5" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/>
+<text x="1104" y="188" font-family="'JetBrains Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="12" font-weight="400" fill="#9aa0b8" text-anchor="middle">WS01</text>
+<circle cx="1196" cy="96" r="25" fill="#161827" stroke="#a98bf0" stroke-width="2.2"/>
+<rect x="1189" y="89" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/><rect x="1189" y="96.5" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/><rect x="1196.5" y="89" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/><rect x="1196.5" y="96.5" width="6.5" height="6.5" rx="1" fill="#4ea1ff"/>
+<text x="1196" y="139" font-family="'JetBrains Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#ecebf5" text-anchor="middle">DC01</text>
+<rect x="1198" y="56" width="42" height="18" rx="9" fill="#6d41ba"/><path d="M1207 69.5v-9.5h6.5l-1.6 2.4 1.6 2.4h-6.5" fill="#fff" stroke="#fff" stroke-width="1" stroke-linejoin="round"/><text x="1230" y="69" font-family="'JetBrains Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="11" font-weight="700" fill="#fff" text-anchor="end">13</text>
+<rect x="64" y="62" width="84" height="84" rx="21.0" fill="#1d1733" stroke="#a98bf0" stroke-width="3.50"/><ellipse cx="106.0" cy="104.0" rx="15.2" ry="21.7" fill="none" stroke="#fff" stroke-width="6.77"/><path d="M93.9 122.4L118.1 85.6" stroke="#a98bf0" stroke-width="6.07" stroke-linecap="round"/>
+<text x="176" y="122" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="64" font-weight="800" fill="#ecebf5" text-anchor="start" letter-spacing="7">TENANT 0</text>
+<text x="66" y="196" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="600" fill="#ecebf5" text-anchor="start">A web and Active Directory pentesting ProLab</text>
+<text x="66" y="230" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="27" font-weight="600" fill="#ecebf5" text-anchor="start">you build on your own PC with one command.</text>
+<text x="66" y="266" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="400" fill="#9aa0b8" text-anchor="start">From a client website on shared hosting to the provider&#x27;s domain.</text>
+<rect x="64" y="292" width="94.6" height="34" rx="17" fill="#1d2030" stroke="#3a3e55"/>
+<text x="78" y="315" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="800" fill="#a98bf0" text-anchor="start">8</text>
+<text x="95" y="314" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#9aa0b8" text-anchor="start">machines</text>
+<rect x="168.6" y="292" width="84.0" height="34" rx="17" fill="#1d2030" stroke="#3a3e55"/>
+<text x="182.6" y="315" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="800" fill="#a98bf0" text-anchor="start">13</text>
+<text x="210.6" y="314" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#9aa0b8" text-anchor="start">flags</text>
+<rect x="262.6" y="292" width="94.6" height="34" rx="17" fill="#1d2030" stroke="#3a3e55"/>
+<text x="276.6" y="315" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="800" fill="#a98bf0" text-anchor="start">5</text>
+<text x="293.6" y="314" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#9aa0b8" text-anchor="start">networks</text>
+<rect x="367.20000000000005" y="292" width="101.8" height="34" rx="17" fill="#1d2030" stroke="#3a3e55"/>
+<text x="381.20000000000005" y="315" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="800" fill="#a98bf0" text-anchor="start">1</text>
+<text x="398.20000000000005" y="314" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" font-weight="400" fill="#9aa0b8" text-anchor="start">AD domain</text>
+</svg>

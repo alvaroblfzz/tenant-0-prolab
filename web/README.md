@@ -24,6 +24,30 @@ On the WEB01 **host** (not a container) there is also the tenants' backup job. H
 each piece is exploited, with its ATT&CK mapping and its mitigation, is in the
 organizer's [`docs/scenarios.md`](../docs/scenarios.md) (**spoilers**).
 
+How a request from the edge gets to a site:
+
+```mermaid
+flowchart TB
+  G["<b>GW01</b><br/>forwards only :80 and :3000<br/>from the edge"]
+  subgraph WEB01["WEB01 · one Docker network, web"]
+    direction TB
+    P["<b>proxy</b> · PL-PROXY01<br/>nginx: picks the site by its Host header,<br/>any other name redirects to tenant0.lab"]
+    GR["<b>grafana</b> · KC-DASH01<br/>published directly"]
+    S1["<b>portal</b><br/>PL-WWW01"]
+    S2["<b>bank-site</b><br/>KC-WWW01"]
+    S3["<b>medisync</b><br/>MS-PORTAL01"]
+    S4["<b>aether</b><br/>AE-OPS01"]
+    DB[("<b>health-db</b> · MS-DB01<br/>no port published")]
+    P --> S1
+    P --> S2
+    P --> S3
+    P --> S4
+    S3 --> DB
+  end
+  G -- ":80" --> P
+  G -- ":3000" --> GR
+```
+
 ## Run it locally (development)
 
 ```bash

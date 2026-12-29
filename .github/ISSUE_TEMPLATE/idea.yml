@@ -1,0 +1,12 @@
+name: Idea or improvement
+description: Something that would make the lab better to build, to play or to read.
+title: "Idea: "
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What you would change and why. Please keep solutions out of the title and inside a collapsed block.
+    validations:
+      required: true

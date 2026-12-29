@@ -40,6 +40,12 @@ Five virtual machines on isolated networks that form a small company: an Active
 Directory domain, a file server, a web server with containers, a workstation and
 a firewall.
 
+![Tenant 0 network map: every machine of the lab, by network](img/network-map.svg)
+
+The map shows the lab the way the scoreboard does, machine by machine: the web server
+runs several of them as containers, and the dashed ones exist only in the extended
+profile. In the default profile, lite, that is five VMs:
+
 ```
                  YOU (Kali)  10.50.0.100
                       │  edge 10.50.0.0/24
@@ -87,6 +93,17 @@ You don't need to check this by hand: `check` does it and tells you what is miss
 
 ## 3. Quick path (one step)
 
+One command, `install`, runs four steps in a row. Each of them can also be run on its
+own, and all of them can be repeated: what is already done is skipped.
+
+```mermaid
+flowchart LR
+  S["<b>setup</b><br/>installs VirtualBox<br/>and Vagrant"] --> C["<b>check</b><br/>is this computer<br/>up to it?"]
+  C --> U["<b>up</b><br/>downloads the images,<br/>builds and configures<br/>the five VMs"]
+  U --> V["<b>verify</b><br/>checks every<br/>layer of the lab"]
+  V --> P(["<b>Ready</b><br/>plug in your Kali<br/>and play"])
+```
+
 ### Windows: double-click
 
 1. Download the lab: on GitHub, **Code → Download ZIP**, and unzip it (for example
@@ -132,9 +149,9 @@ VirtualBox is the default and the option tested the most. If you already use VMw
 Workstation, the lab can run on it too, on **Windows and Linux**. Same machines, same
 objectives.
 
-> The lite lab has been built from scratch on VMware (Windows 11, Workstation 26): every
-> machine, the whole configuration and `verify`. It is still the less travelled road: if
-> something fails, please open an issue with the log from `logs/`.
+> The lite lab has been built from scratch on VMware (Windows 11, Workstation 26) and
+> played there from the first scan to the last flag. On a Linux host it has not been
+> built yet: if something fails, please open an issue with the log from `logs/`.
 
 1. Install **VMware Workstation Pro**, any version from 17.5 on (free, from Broadcom's
    site, which asks for an account).
@@ -242,6 +259,29 @@ It runs `check` first and stops before starting if anything is missing. Then:
    users and groups → WS01 and FS01 join the domain → containers and scoreboard →
    vulnerabilities.
 
+Who does what, in order. Your computer only creates the VMs; from then on GW01
+configures the lab from the inside:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant PC as Your computer<br/>(lab up, Vagrant)
+    participant GW as GW01<br/>(the controller)
+    participant VM as WEB01, DC01,<br/>WS01, FS01
+    Note over PC: check, then download the three<br/>VM images (first time only)
+    PC->>VM: create and boot, one after another
+    PC->>GW: create and boot GW01, the last one
+    PC->>GW: install Ansible inside GW01
+    GW->>VM: routing and firewall
+    GW->>VM: DC01 becomes the domain controller
+    GW->>VM: company users, groups, service accounts
+    GW->>VM: WS01 and FS01 join the domain
+    GW->>VM: web containers (and the scoreboard on GW01)
+    GW->>VM: the vulnerabilities and this lab's flags
+    GW->>VM: management accounts get random passwords
+    GW-->>PC: Tenant 0 is up
+```
+
 You can leave it alone. Everything is saved to `logs/up-<date>.log`. The warnings
 about IPs ending in `.1` are expected (GW01 is the lab's router).
 
@@ -276,15 +316,24 @@ have not been through a complete live build yet.
 
 ```
 == Checking every layer ==
-  ✔ web01 reachable from the controller
   ✔ dc01 reachable from the controller
-  ...
+  ✔ fs01 reachable from the controller
+  ✔ gw01 reachable from the controller
+  ✔ web01 reachable from the controller
+  ✔ ws01 reachable from the controller
   ✔ GW01 firewall (nftables) loaded
   ✔ Scoreboard running on GW01
+  ✔ Scoreboard can read this deployment's flag key (as www-data)
   ✔ Web containers on WEB01: 7 up (expected 7)
   ✔ WEB01 answers by name, and the bare IP redirects
+  ✔ WEB01 routes the lab networks through GW01
+  ✔ WEB01 answers the players' network (10.50.0.0/24)
   ✔ Foothold flag (obj-03) well formed in the Aether container
   ✔ Repo/flags NOT shared into WEB01
+  ✔ SSH password logins disabled on the Linux VMs
+  ✔ Windows VMs refuse the factory password 'vagrant'
+  ✔ Windows members do not share the domain management password
+  ✔ VMs isolated from each other on VMware's NAT network
   ✔ Domain corp.purplelab.internal on DC01
   ✔ Domain controller named DC01
   ✔ WS01 joined to the domain
@@ -297,6 +346,10 @@ have not been through a complete live build yet.
   ✔ Everything works. Next: lab info
 ```
 
+That is the whole output of a healthy lab, taken from a VMware build: 26 checks, under two
+minutes. On VirtualBox there are 25: the line about VMware's NAT network is not there. A
+check that fails is shown with a `✘` and, under it, what to do about it.
+
 If it is all green, **save a snapshot now** (`snapshot`), so you can get back to
 this clean state in minutes with `reset`.
 
@@ -304,7 +357,17 @@ this clean state in minutes with `reset`.
 
 ## 6. Set up your attacker (Kali)
 
-The lab doesn't ship an attacker machine: you bring your own Kali.
+The lab doesn't ship an attacker machine: you bring your own Kali. It sits on a
+network of its own with GW01, the lab's firewall, and that network is all it sees:
+
+```mermaid
+flowchart LR
+  K["<b>Your Kali VM</b><br/>10.50.0.100/24<br/>gateway 10.50.0.1"]
+  G["<b>GW01</b> · 10.50.0.1<br/>ports 80 and 3000:<br/>the web server<br/>port 8090: the scoreboard"]
+  R["<b>The rest of the lab</b><br/>reached only<br/>by pivoting"]
+  K -- "network ptl_edge<br/>internal, no Internet" --- G
+  G -- "firewall" --- R
+```
 
 1. Download the **Kali image** for VirtualBox or VMware from kali.org and open it
    (double-click the `.vbox` or the `.vmx`). While it still has Internet:
@@ -407,12 +470,20 @@ passwords in `.vagrant/ptl/` (both git-ignored). Never share either with players
   workstation or member server to **its own** in `.vagrant/ptl/mgmt-password-<vm>`.
   Linux SSH accepts keys only. `vagrant ssh` and the `lab.sh` commands keep working;
   to log in to a Windows VM by hand, use the file for that VM.
-- Every `provision` resets the web stack to a clean state (fresh databases with the
-  new run's flags).
+- Every `provision` resets the web stack to a clean state (fresh databases). The flags
+  and the passwords stay the same: a lab keeps its own until `destroy`.
 
 ---
 
 ## 8. Daily use: stop, resume, reset
+
+```mermaid
+flowchart LR
+  I(["<b>install</b>"]) --> R["<b>Lab running</b><br/>snapshot: a save point<br/>reset: back to it"]
+  R -- "stop" --> O["<b>Lab powered off</b><br/>everything is kept"]
+  O -- "start" --> R
+  R -- "destroy" --> D(["<b>Lab deleted</b><br/>the downloaded<br/>images stay"])
+```
 
 | I want to… | Command |
 |---|---|
@@ -543,9 +614,9 @@ exit
 ./lab.sh verify
 ```
 
-> Run `deploy.yml` and `vulns.yml` **together** (via `site.yml`) when flags are
-> involved: each run generates a new set, and running them separately leaves the
-> web and the scoreboard with different flags.
+> The flags are generated once per lab and kept in `.vagrant/ptl/flags.json`, so a
+> single play can be applied again on its own and the web, the domain and the
+> scoreboard still agree. Only `destroy` gives a new set.
 
 Before a pull request: the static checks and, if you touched roles, `destroy` +
 `up` + `verify` all green.

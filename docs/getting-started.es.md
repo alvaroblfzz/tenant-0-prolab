@@ -312,7 +312,10 @@ El lab no trae máquina atacante: pones tu propia Kali.
      Directory fallan contra él (mira [Jugar](#7-jugar));
    - instala los diccionarios de siempre, `sudo apt install seclists` (sin ellos, los de
      `/usr/share/wordlists/dirb/` bastan para este lab);
-   - descarga las herramientas de Windows que pienses subir, como `RunasCs.exe`.
+   - descarga las herramientas de Windows que pienses subir, como `RunasCs.exe`;
+   - si vas a romper hashes dentro de la VM, dale a hashcat un runtime de CPU:
+     `sudo apt install -y pocl-opencl-icd` (una VM no tiene GPU, y sin él hashcat se
+     para con `missing OpenCL/CUDA runtime`).
 2. Con la Kali **apagada**, conéctala a la red del lab:
    ```
    .\lab.ps1 kali "Kali Linux"        ./lab.sh kali "Kali Linux"
@@ -386,6 +389,17 @@ herramientas antiguas:
   hashcat tiene un modo para cada tipo de ticket: mira el prefijo del hash antes de
   elegirlo.
 
+Dos cosas más, vistas al jugar el lab entero desde una Kali recién instalada:
+
+- Los paquetes de Kali llaman a dos herramientas en minúsculas, `bloodyad` y
+  `certipy-ad`. Instaladas con `pip` son `bloodyAD` y `certipy`.
+- proxychains trae `proxy_dns` activado. Por un túnel SOCKS eso hace que una
+  herramienta que busca el KDC de Kerberos por el nombre del dominio reciba una
+  dirección inventada (`Connection error (<DOMINIO>:88)`). Dale a la herramienta la
+  dirección del controlador de dominio (`-dc-ip` en Impacket), o comenta `proxy_dns`
+  en `/etc/proxychains4.conf` y deja los nombres que necesites en `/etc/hosts`. Con
+  una de las dos basta.
+
 **Organizadores:** las flags de este despliegue están en `soluciones/flags.txt` y
 sus contraseñas en `.vagrant/ptl/` (ambos fuera de git). No compartas nunca
 ninguno de los dos con los jugadores.
@@ -412,6 +426,7 @@ ninguno de los dos con los jugadores.
 | Guardar el estado limpio | `snapshot` |
 | Volver al estado limpio | `reset` |
 | Ver qué está encendido | `status` |
+| Poner el lab al día con una versión nueva de este repositorio | Copia los ficheros nuevos encima de los viejos (conserva la carpeta oculta `.vagrant`: es el lab) y después `provision`, `verify` y `snapshot`. No se reconstruye nada, y las flags y las contraseñas siguen siendo las mismas |
 | Partida nueva con flags nuevas | `destroy` y después `up` |
 | Borrarlo todo | `destroy` (las cajas descargadas se conservan) |
 

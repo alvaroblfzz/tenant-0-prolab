@@ -313,7 +313,10 @@ The lab doesn't ship an attacker machine: you bring your own Kali.
      against it (see [Play](#7-play));
    - install the usual wordlists, `sudo apt install seclists` (without them, the ones in
      `/usr/share/wordlists/dirb/` are enough for this lab);
-   - download any Windows tool you plan to upload, such as `RunasCs.exe`.
+   - download any Windows tool you plan to upload, such as `RunasCs.exe`;
+   - if you will crack hashes inside the VM, give hashcat a CPU runtime:
+     `sudo apt install -y pocl-opencl-icd` (a VM has no GPU, and hashcat stops with
+     `missing OpenCL/CUDA runtime` without one).
 2. With Kali **powered off**, plug it into the lab network:
    ```
    .\lab.ps1 kali "Kali Linux"        ./lab.sh kali "Kali Linux"
@@ -383,6 +386,16 @@ like a domain built today, and two of them catch out older tooling:
 - Kerberos service tickets come back **AES-encrypted**, not RC4. hashcat has a mode
   for each ticket type: read the hash's prefix before choosing one.
 
+Two more things, seen when the lab was played through from a fresh Kali:
+
+- Kali's packages name two tools in lower case, `bloodyad` and `certipy-ad`. Installed
+  with `pip` they are `bloodyAD` and `certipy`.
+- proxychains ships with `proxy_dns` on. Through a SOCKS tunnel that makes a tool that
+  looks for the Kerberos KDC by the realm's name get a made-up address
+  (`Connection error (<REALM>:88)`). Give the tool the domain controller's address
+  (Impacket's `-dc-ip`), or comment `proxy_dns` out in `/etc/proxychains4.conf` and
+  keep the names you need in `/etc/hosts`. Either one is enough.
+
 **Organizers:** this deployment's flags are in `soluciones/flags.txt`, and its
 passwords in `.vagrant/ptl/` (both git-ignored). Never share either with players.
 
@@ -408,6 +421,7 @@ passwords in `.vagrant/ptl/` (both git-ignored). Never share either with players
 | Save the clean state | `snapshot` |
 | Go back to the clean state | `reset` |
 | See what is running | `status` |
+| Bring the lab up to a newer version of this repository | Put the new files over the old ones (keep the hidden `.vagrant` folder: it is the lab), then `provision`, `verify` and `snapshot`. Nothing is rebuilt, and the flags and passwords stay the same |
 | New game with new flags | `destroy`, then `up` |
 | Delete it all | `destroy` (downloaded boxes are kept) |
 

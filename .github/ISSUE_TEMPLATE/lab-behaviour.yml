@@ -1,7 +1,7 @@
 name: Something in the lab does not behave as designed
 description: A site, a service or an objective that does not work on a lab that built without errors.
 title: "Lab: "
-labels: ["lab"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:

@@ -1,7 +1,7 @@
 name: Idea or improvement
 description: Something that would make the lab better to build, to play or to read.
 title: "Idea: "
-labels: ["idea"]
+labels: ["enhancement"]
 body:
   - type: textarea
     id: idea

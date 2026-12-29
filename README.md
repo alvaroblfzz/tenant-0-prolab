@@ -112,7 +112,7 @@ nmap 10.50.0.1
 ```
 
 Submit each flag on the scoreboard, at `http://10.50.0.1:8090/` from Kali or
-`http://127.0.0.1:8090/` from your computer.
+`http://127.0.0.1:8090/` from your computer (on VMware, the address `lab info` shows).
 
 <p align="center">
   <img src="docs/img/scoreboard.jpg" alt="The scoreboard: every machine by hostname and the objectives, phase by phase" width="760">

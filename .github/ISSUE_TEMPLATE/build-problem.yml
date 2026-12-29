@@ -1,7 +1,7 @@
 name: The lab does not build
 description: The install, `lab up` or `lab verify` stops or reports a failure.
 title: "Build: "
-labels: ["build"]
+labels: ["bug"]
 body:
   - type: markdown
     attributes:

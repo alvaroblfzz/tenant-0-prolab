@@ -360,6 +360,11 @@ try:
           "boxes_first = (ARGV & names).empty? &&" in vf)
     check("... and if that step itself breaks, the lab is built as before (a failed download still stops it)",
           bool(re.search(r"rescue Vagrant::Errors::VagrantError\n\s+raise\b.*\nrescue StandardError => e\n", vf)))
+    check("VirtualBox: the remote desktop forward the Windows images bring is turned off (it would listen on every address)",
+          bool(re.search(r'node\.vm\.provider "virtualbox" do \|vb, override\|.*?override\.vm\.network "forwarded_port", guest: 3389, '
+                         r'host: 53389, id: "tcp53389", disabled: true if windows\.\(m\)\n\s+end\n', vf, re.S)))
+    check("... and every port the lab forwards itself is on 127.0.0.1",
+          all('host_ip: "127.0.0.1"' in l or "disabled: true" in l for l in vf.splitlines() if '"forwarded_port"' in l and not l.lstrip().startswith("#")))
     for wrapper in ("lab.sh", "lab.ps1"):
         text = open(os.path.join(ROOT, wrapper), newline="").read()
         check(f"{wrapper}: a VM that dropped its SSH session gets another try",

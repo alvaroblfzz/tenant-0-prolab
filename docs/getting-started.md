@@ -421,7 +421,7 @@ passwords in `.vagrant/ptl/` (both git-ignored). Never share either with players
 | Save the clean state | `snapshot` |
 | Go back to the clean state | `reset` |
 | See what is running | `status` |
-| Bring the lab up to a newer version of this repository | Put the new files over the old ones (keep the hidden `.vagrant` folder: it is the lab), then `provision`, `verify` and `snapshot`. Nothing is rebuilt, and the flags and passwords stay the same |
+| Bring the lab up to a newer version of this repository | `stop`, put the new files over the old ones (keep the hidden `.vagrant` folder: it is the lab), then `start`, `provision`, `verify` and `snapshot`. Nothing is rebuilt, and the flags and passwords stay the same |
 | New game with new flags | `destroy`, then `up` |
 | Delete it all | `destroy` (downloaded boxes are kept) |
 
@@ -499,6 +499,7 @@ python3 tools/validate-deploy.py .                 # YAML + templates + flag mat
 python3 tools/tests/test-collections.py            # every module and option exists in the pinned Ansible
 ruby tools/tests/test-vmware-lease.rb              # VMware: a VM is still found after its name changes
 bash tools/tests/test-boxes-first.sh               # every VM image is fetched before the first VM (needs Vagrant; creates no VM)
+bash tools/tests/test-host-ports.sh                # VirtualBox: no port of the lab listens beyond 127.0.0.1 (needs Vagrant; creates no VM)
 for p in ansible/deploy/site.yml ansible/deploy/deploy.yml \
          ansible/vulns/vulns.yml packer/provision-web01.yml; do
   ansible-playbook --syntax-check "$p" || echo "FAIL $p"
@@ -578,9 +579,11 @@ If the disk fills up, VirtualBox **pauses** the VMs (nothing is lost): free some
 space and they can carry on. `destroy` gives back everything except the boxes.
 
 **Does it touch my home network?** No. The lab networks are VirtualBox internal
-networks (LAN segments on VMware). Each VM also has a NAT adapter it uses to download packages. Only the
-scoreboard (8090) is published on your computer, on `127.0.0.1`. On VMware nothing is:
-your computer reaches the VMs through VMware's own NAT network.
+networks (LAN segments on VMware). Each VM also has a NAT adapter it uses to download
+packages. On VirtualBox the only ports opened on your computer are on `127.0.0.1`, where
+no other machine can reach them: the scoreboard (8090) and the ones Vagrant manages the
+VMs through. On VMware nothing is opened: your computer reaches the VMs through VMware's
+own NAT network.
 
 **What does `setup` change on my computer?** It installs VirtualBox and Vagrant.
 Nothing else. `setup vmware` installs Vagrant, its VMware service and its VMware plugin,

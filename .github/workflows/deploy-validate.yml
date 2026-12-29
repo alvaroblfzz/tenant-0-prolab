@@ -109,6 +109,11 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq vagrant
           vagrant --version
           bash tools/tests/test-boxes-first.sh
+      # A forwarded port with no host address listens on every address of the computer. The
+      # Windows images bring one (remote desktop) and the lab turns it off: with real Vagrant
+      # and the Vagrantfile those images carry, every port left is on 127.0.0.1. No VM is created.
+      - name: "VirtualBox: nothing of the lab listens beyond 127.0.0.1"
+        run: bash tools/tests/test-host-ports.sh
       # The lab runs with the collections inside the pinned package, not the newest
       # ones. A module or an option that release does not have would only fail in the VMs.
       - name: The pinned Ansible has every module and option the playbooks use

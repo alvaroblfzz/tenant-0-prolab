@@ -153,6 +153,19 @@ on slow hosts (VirtualBox nested under Hyper-V):
   its last run (any run that had ever reached FS01 used to be enough), and
   `tools/tests/test-routes-stay.sh` runs the lab's script and role on a real systemd,
   in a container, where each of these failures is reproduced first.
+- **On VirtualBox, the Windows images forwarded remote desktop on every address of the
+  computer.** A forwarded port with no host address listens on all of them, the one on
+  the home or office network included. Vagrant's own forwards (SSH, WinRM) and the
+  lab's scoreboard are on `127.0.0.1`, but the Windows images add one more in their own
+  Vagrantfile, 3389 to 53389, with no address, and the lab had turned it off only on
+  VMware. So the logon screen of every Windows VM of a vulnerable lab could be reached
+  from the network the computer was on, wherever the computer's own firewall let it
+  through. It was found by reading the images' source while writing down how the lab
+  is kept apart, not on a live lab. The Vagrantfile now turns that forward off on
+  VirtualBox too, and `tools/tests/test-host-ports.sh` runs real Vagrant with the
+  Vagrantfile those images carry and checks that every port left is on `127.0.0.1`. A
+  lab built before this keeps the old forward until its VMs are started again with the
+  new files (`lab stop`, then `lab start`).
 - **Ansible Galaxy went offline for days, and no lab could be built.** GW01 used to
   download its three collections from Galaxy: the last download of a build that
   takes hours, and always the newest version. In December 2026 the Galaxy team

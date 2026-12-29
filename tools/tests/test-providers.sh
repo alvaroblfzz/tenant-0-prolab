@@ -124,7 +124,11 @@ check("VMware: another prefix is another lab (no shared network)",
 check("VMware: every VM but GW01 is isolated on the shared NAT network",
       all(("-IsolateNat" in v["lab_ip"] or "--isolate-nat" in v["lab_ip"]) == (n != "gw01") for n, v in vm.items()))
 check("VirtualBox: only the scoreboard is forwarded, to 127.0.0.1",
-      [(n, p["host"], p["host_ip"]) for n, v in vb.items() for p in v["ports"]] == [("gw01", 8090, "127.0.0.1")])
+      [(n, p["host"], p["host_ip"]) for n, v in vb.items() for p in v["ports"] if not p.get("disabled")] == [("gw01", 8090, "127.0.0.1")])
+WINDOWS = {"dc01", "ws01", "fs01", "dc02", "ws02", "mssql01", "bkp01"}
+check("VirtualBox: the remote desktop forward the Windows images bring is turned off, on every Windows VM and only there",
+      {n for n, v in vb.items() if [p for p in v["ports"] if p.get("disabled")] == [{"guest": 3389, "host": 53389, "id": "tcp53389", "disabled": True}]} == WINDOWS
+      and not any(p.get("disabled") for n, v in vb.items() if n not in WINDOWS for p in v["ports"]))
 check("VMware: no forwarded ports, not even the ones Vagrant and the boxes add",
       all({p["id"] for p in v["ports"] if p["disabled"]} == {"ssh", "winrm", "winrm-ssl", "tcp53389"} and len(v["ports"]) == 4 for v in vm.values()))
 shared = lambda v: [f for f in v["folders"] if not f.get("disabled")]

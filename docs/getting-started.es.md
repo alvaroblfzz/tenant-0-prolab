@@ -426,7 +426,7 @@ ninguno de los dos con los jugadores.
 | Guardar el estado limpio | `snapshot` |
 | Volver al estado limpio | `reset` |
 | Ver qué está encendido | `status` |
-| Poner el lab al día con una versión nueva de este repositorio | Copia los ficheros nuevos encima de los viejos (conserva la carpeta oculta `.vagrant`: es el lab) y después `provision`, `verify` y `snapshot`. No se reconstruye nada, y las flags y las contraseñas siguen siendo las mismas |
+| Poner el lab al día con una versión nueva de este repositorio | `stop`, copia los ficheros nuevos encima de los viejos (conserva la carpeta oculta `.vagrant`: es el lab) y después `start`, `provision`, `verify` y `snapshot`. No se reconstruye nada, y las flags y las contraseñas siguen siendo las mismas |
 | Partida nueva con flags nuevas | `destroy` y después `up` |
 | Borrarlo todo | `destroy` (las cajas descargadas se conservan) |
 
@@ -503,6 +503,7 @@ python3 tools/validate-deploy.py .                 # YAML + plantillas + matriz 
 python3 tools/tests/test-collections.py            # cada módulo y opción existe en el Ansible fijado
 ruby tools/tests/test-vmware-lease.rb              # VMware: una VM se sigue encontrando tras cambiar de nombre
 bash tools/tests/test-boxes-first.sh               # las imágenes de todas las VMs se bajan antes de crear la primera (necesita Vagrant; no crea VMs)
+bash tools/tests/test-host-ports.sh                # VirtualBox: ningún puerto del lab escucha fuera de 127.0.0.1 (necesita Vagrant; no crea VMs)
 for p in ansible/deploy/site.yml ansible/deploy/deploy.yml \
          ansible/vulns/vulns.yml packer/provision-web01.yml; do
   ansible-playbook --syntax-check "$p" || echo "FAIL $p"
@@ -584,9 +585,11 @@ las cajas.
 
 **¿Toca mi red de casa?** No. Las redes del lab son redes internas de VirtualBox
 (LAN segments en VMware).
-Cada VM tiene además un adaptador NAT que usa para descargar paquetes. Solo se
-publica en tu ordenador, en `127.0.0.1`, el scoreboard (8090). En VMware no se publica
-nada: tu ordenador llega a las VMs por la red NAT del propio VMware.
+Cada VM tiene además un adaptador NAT que usa para descargar paquetes. En VirtualBox,
+los únicos puertos que se abren en tu ordenador están en `127.0.0.1`, donde no llega
+ninguna otra máquina: el scoreboard (8090) y los que usa Vagrant para manejar las VMs.
+En VMware no se abre ninguno: tu ordenador llega a las VMs por la red NAT del propio
+VMware.
 
 **¿Qué cambia `setup` en mi ordenador?** Instala VirtualBox y Vagrant. Nada más.
 `setup vmware` instala Vagrant, su servicio para VMware y su plugin, y con Workstation

@@ -335,12 +335,17 @@ Vagrant.configure("2") do |config|
         end
       end
 
-      node.vm.provider "virtualbox" do |vb|
+      node.vm.provider "virtualbox" do |vb, override|
         vb.name         = "#{PREFIX}-#{m[:name].upcase}"
         vb.memory       = m[:mem]
         vb.cpus         = Integer(ENV.fetch("PTL_CPUS", HYPERV ? 1 : m[:cpus]))
         vb.linked_clone = true    # clona la caja en segundos y ahorra decenas de GB
         vb.customize ["modifyvm", :id, "--paravirtprovider", PARAVIRT] if windows.(m) && !PARAVIRT.empty?
+        # Las cajas de Windows traen reenviado el escritorio remoto (3389 -> 53389) sin
+        # host_ip, y un reenvío así escucha en todas las IPs del PC: también en la de la red
+        # de casa. El lab no lo usa (Vagrant entra por WinRM, en 127.0.0.1): fuera. Va en
+        # `override` porque la caja lo añade ahí mismo. tools/tests/test-host-ports.sh.
+        override.vm.network "forwarded_port", guest: 3389, host: 53389, id: "tcp53389", disabled: true if windows.(m)
       end
 
       if VMWARE

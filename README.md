@@ -213,8 +213,8 @@ mitigation — is organizer material and lives in
 
 **VMware instead of VirtualBox:** on Windows and Linux the lab can also run on
 **VMware Workstation Pro**, any version from 17.5 on (free). This option is newer than the
-VirtualBox one: the lite lab has been built on it from scratch, on Windows, but nobody has
-played it through there yet. VirtualBox stays the default. See
+VirtualBox one: the lite lab has been built on it from scratch and played through, on
+Windows. VirtualBox stays the default. See
 [Using VMware](docs/getting-started.md#using-vmware-instead-of-virtualbox).
 
 Nothing else goes on your computer: **Ansible runs inside the lab** (GW01), so no
@@ -392,11 +392,10 @@ What has been proven, and how:
 | Part | State |
 |---|---|
 | **Lite on Windows 11 + VirtualBox** | Built from scratch on a real PC: the playbook ends with no failures, `lab verify` is green and the scoreboard accepts all 13 flags of the deployment |
-| **Web entry** (objectives 1–5) | Exploited end to end from Kali on a live build, up to root on the web server and the first domain credential |
-| **Domain** (objectives 6–13) | Deployed on that same build with no failed role. A complete manual run of this half is still in progress, so expect small fixes |
-| **GW01 + WEB01** | Booted for real in CI (GitHub runner + VirtualBox): playbook, containers, sites and scoreboard, also after a reboot |
+| **The whole chain** (objectives 1–13) | Played in order from a Kali on the edge network against a fresh build on VMware Workstation, with nothing a player does not have: the scoreboard accepted the 13 flags and they matched the deployment's answer sheet. Objectives 1–5 had been exploited before on a VirtualBox build |
+| **GW01 + WEB01** | Booted for real in CI (GitHub runner + VirtualBox): playbook, containers, sites and scoreboard, also after a reboot, and WEB01 still answers the players' network then |
 | **Ansible** | One pinned release from PyPI, nothing from Ansible Galaxy. The whole lite lab was built live with it (the VMware build below), GW01 and WEB01 are built with it in CI, and CI checks that it has every module and option the playbooks use |
-| **VMware Workstation** | Lite built from scratch on a real PC (Windows 11, Workstation 26): the playbook ends with no failures and `lab verify` is green. Its Windows setup and the way it finds each VM are also tested in CI against Vagrant's real VMware utility. Nobody has played it through on VMware yet, and it has not been built on a Linux host |
+| **VMware Workstation** | Lite built from scratch on a real PC (Windows 11, Workstation 26): the playbook ends with no failures and `lab verify` is green. Its Windows setup and the way it finds each VM are also tested in CI against Vagrant's real VMware utility. It is the build the whole chain was played on. It has not been built on a Linux host |
 | **Extended profile** | Experimental: its four extra machines have not been built live in the lab's current form, and BKP01 has no objective yet |
 | **Linux and macOS hosts** | `lab.sh` is tested in CI and the two Linux VMs are built on a Linux runner; the complete lab has not been built live on these hosts |
 

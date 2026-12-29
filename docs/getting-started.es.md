@@ -444,7 +444,7 @@ Fallos conocidos y qué hacer:
 | La Kali no llega a `10.50.0.1` | Red mal puesta | Red interna (LAN segment en VMware) `ptl_edge` exacta, IP `10.50.0.100/24`, `gw01` encendida |
 | El navegador salta de `http://10.50.0.1/` a un nombre y no lo encuentra | Normal: en esa red no hay DNS | En la Kali: `echo '10.50.0.1 <ese nombre>' \| sudo tee -a /etc/hosts`, y escribe el nombre con `http://` delante |
 | El portal se queda "pensando" o no abre | El lab es **solo HTTP** (no hay 443): el navegador fuerza `https` | Entra con `http://10.50.0.1/` explícito, o en incógnito |
-| El portal (`http://10.50.0.1/`) no carga pero el marcador (`:8090`) sí | Tras reiniciar lento, WEB01 perdió su ruta de vuelta al edge | Se recupera sola (reintenta al arrancar); si no: `vagrant ssh web01 -c "sudo ip route replace 10.50.0.0/24 via 10.10.50.1"` |
+| El portal (`http://10.50.0.1/`) no carga pero el marcador (`:8090`) sí | WEB01 no tiene ruta de vuelta al edge (`lab verify` lo comprueba) | Se repara sola en un minuto. En un lab montado antes de que esa reparación funcionase: `lab provision`, o ahora mismo `vagrant ssh web01 -c "sudo systemctl restart ptl-lab-routes"` |
 | El portal muestra otra app (p. ej. una herramienta interna antigua) | El proxy quedó con la config de un build anterior | `provision` lo recrea; a mano: `vagrant ssh web01 -c "cd /opt/purplelab/web && sudo docker compose restart proxy"` |
 
 Variables para casos especiales (se ponen antes de `up`; en Windows

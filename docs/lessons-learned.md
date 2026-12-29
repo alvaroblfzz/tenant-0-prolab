@@ -148,8 +148,9 @@ on slow hosts (VirtualBox nested under Hyper-V):
   systemd-networkd adds the lab routes itself, with the lab NIC's address (a drop-in
   for the NIC's unit), and is told to leave foreign routes alone
   (`ManageForeignRoutes=no`) for the isolation. Behind both, a timer that does run puts
-  back whatever is missing, every minute. `lab verify` asks WEB01 for its routes and
-  opens the site from GW01's address on the players' network, and
+  back whatever is missing, every minute. `lab verify` asks WEB01 for its routes, opens
+  the site from GW01's address on the players' network and judges the backup job by
+  its last run (any run that had ever reached FS01 used to be enough), and
   `tools/tests/test-routes-stay.sh` runs the lab's script and role on a real systemd,
   in a container, where each of these failures is reproduced first.
 - **Ansible Galaxy went offline for days, and no lab could be built.** GW01 used to

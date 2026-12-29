@@ -115,10 +115,12 @@ chk "FS01 joined to the domain" "$(has corp.purplelab.internal "$out")" "lab pro
 chk "FS01 shares Deploy and HostingBackups published" "$( (grep -q '^Deploy' <<<"$out" && grep -q '^HostingBackups' <<<"$out") && echo 1 || echo 0)" "lab provision (role fs01_deploy_share)"
 
 # The tenant backup job runs every 2 minutes as root and pushes to FS01 with the
-# domain account in /root/.smbcredentials: one "shipped" line proves both work.
-out=$(q web01 -b -m ansible.builtin.shell -a 'test -f /etc/cron.d/ptl-tenant-backup && echo PTL_CRON; grep -q "shipped to" /var/log/ptl-tenant-backup.log 2>/dev/null && echo PTL_SHIPPED')
+# domain account in /root/.smbcredentials: its last run must have shipped. (Any run that
+# ever shipped used to be enough, and the check stayed green while WEB01 had no route to
+# FS01.) Right after a start FS01 may not be up yet for that run: the next ones get a chance.
+out=$(q web01 -b -m ansible.builtin.shell -a 'test -f /etc/cron.d/ptl-tenant-backup && echo PTL_CRON; for i in $(seq 1 16); do last=$(grep -E "shipped to|ship to .* FAILED" /var/log/ptl-tenant-backup.log 2>/dev/null | tail -1); case "$last" in *"shipped to"*) echo PTL_SHIPPED; break ;; esac; sleep 10; done')
 chk "WEB01 tenant backup job scheduled (root cron)" "$(has PTL_CRON "$out")" "lab provision (role web01_backup_hook)"
-chk "WEB01 backup job reaches FS01 as svc-webbackup" "$(has PTL_SHIPPED "$out")" "Wait 2 minutes after provisioning; else check /var/log/ptl-tenant-backup.log on WEB01 and the FS01 share"
+chk "WEB01 backup job reaches FS01 as svc-webbackup" "$(has PTL_SHIPPED "$out")" "Its last runs did not ship (waited for them): check /var/log/ptl-tenant-backup.log on WEB01, WEB01's routes above and the FS01 share"
 
 echo
 if [[ $FAIL -eq 0 ]]; then printf '  %s✔ Everything works.%s Next: lab info\n' "$G" "$N"; else printf '  %s✘ %s check(s) failed — see the → lines.%s\n' "$R" "$FAIL" "$N"; exit 1; fi
